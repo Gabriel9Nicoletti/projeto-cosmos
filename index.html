@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+ <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+ <title>PetNet - Entrar</title>
+ <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;800&display=swap" rel="stylesheet">
+ <link rel="stylesheet" href="style.css">
+</head>
+<body data-pagina="login">
+ <div class="login">
+  <section>
+   <div class="mascote"><img src="imagens/mascote.jpeg" alt="Mascote da PetNet: cachorro astronauta"></div>
+   <h1>Todos os cuidados, <em>em uma só órbita.</em></h1>
+   <p class="sub">Entre para agendar banho, consulta, hospedagem e muito mais para o seu pet.</p>
+  </section>
+
+  <section class="card">
+   <div class="abas">
+    <button id="aba-entrar" class="ativa" type="button">Entrar</button>
+    <button id="aba-criar" type="button">Criar conta</button>
+   </div>
+
+   <form id="form-login">
+    <label for="usuario">Usuário, e-mail ou CPF</label>
+    <input type="text" id="usuario" autocomplete="username" required>
+    <label for="senha">Senha</label>
+    <input type="password" id="senha" autocomplete="current-password" required>
+    <button class="btn btn-ouro" type="submit">Entrar</button>
+    <p class="dica">Login de teste: cosmos / 12312344</p>
+   </form>
+
+   <form id="form-criar" hidden>
+    <label for="c-nome">Nome completo</label>
+    <input type="text" id="c-nome" autocomplete="name" required>
+    <label for="c-cpf">CPF</label>
+    <input type="text" id="c-cpf" inputmode="numeric" placeholder="000.000.000-00" required>
+    <label for="c-tel">Telefone / WhatsApp</label>
+    <input type="text" id="c-tel" inputmode="tel" autocomplete="tel" placeholder="(11) 91234-5678" required>
+    <label for="c-email">E-mail</label>
+    <input type="email" id="c-email" autocomplete="email" required>
+    <label for="c-senha">Senha (mínimo 6 caracteres)</label>
+    <input type="password" id="c-senha" autocomplete="new-password" minlength="6" required>
+    <button class="btn btn-ouro" type="submit">Criar conta</button>
+   </form>
+
+   <p class="msg" id="mensagem" role="status"></p>
+  </section>
+ </div>
+ <script src="script.js"></script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+ <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+ <title>PetNet - Novo pedido</title>
+ <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;800&display=swap" rel="stylesheet">
+ <link rel="stylesheet" href="style.css">
+</head>
+<body data-pagina="pedido">
+ <header class="topo" id="topo"></header>
+ <main>
+  <h1>Novo <em>pedido</em></h1>
+  <p class="sub">Escolha os pets e, para cada um, os serviços que ele precisa. Os pet shops vão ver o pedido e podem aceitar.</p>
+  <p class="sub" id="sem-pets" hidden>Você ainda não tem pets. <a href="cadastrar-pet.html"><u>Cadastre um pet</u></a> para fazer um pedido.</p>
+  <div id="sucesso"></div>
+  <form id="form-pedido">
+   <h2 style="margin-top:0">1. Pets e serviços</h2>
+   <div id="blocos"></div>
+   <h2>2. Quando e como falar com você</h2>
+   <div class="card">
+    <p class="dica" id="resumo-contato" hidden></p>
+    <div id="dados-contato">
+     <label for="p-nome">Seu nome</label>
+     <input type="text" id="p-nome" required>
+     <label for="p-zap">Seu WhatsApp</label>
+     <input type="text" id="p-zap" inputmode="tel" placeholder="(11) 91234-5678" required>
+    </div>
+    <div class="linha">
+     <div><label for="data">Data desejada</label><input type="date" id="data" required></div>
+     <div><label for="hora">Horário</label><input type="time" id="hora" required></div>
+    </div>
+    <label for="obs">Observações (opcional)</label>
+    <textarea id="obs" rows="3" maxlength="200"></textarea>
+    <button class="btn btn-ouro" type="submit">Enviar pedido para os pet shops</button>
+    <p class="msg" id="mensagem" role="status"></p>
+   </div>
+  </form>
+ </main>
+ <script src="script.js"></script>
+</body>
+</html>

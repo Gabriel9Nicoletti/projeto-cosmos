@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+ <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+ <title>PetNet - Cadastrar pet shop</title>
+ <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;800&display=swap" rel="stylesheet">
+ <link rel="stylesheet" href="style.css">
+</head>
+<body data-pagina="petshop">
+ <header class="topo" id="topo"></header>
+ <main>
+  <h1>Cadastrar <em>pet shop</em></h1>
+  <p class="sub">Tem um pet shop? Cadastre para receber os pedidos dos clientes.</p>
+  <div class="duas">
+   <form id="form-petshop" class="card">
+    <label for="ps-nome">Nome do pet shop</label>
+    <input type="text" id="ps-nome" required>
+    <label for="ps-cnpj">CNPJ</label>
+    <input type="text" id="ps-cnpj" inputmode="numeric" placeholder="00.000.000/0000-00" required>
+    <label>Tipos de serviço</label>
+    <div class="opcoes" id="tipos"></div>
+    <label for="ps-tel">Telefone</label>
+    <input type="text" id="ps-tel" inputmode="tel" placeholder="(11) 91234-5678" required>
+    <button class="btn btn-ouro" type="submit">Cadastrar pet shop</button>
+    <p class="msg" id="mensagem" role="status"></p>
+   </form>
+   <section id="lista"></section>
+  </div>
+ </main>
+ <script src="script.js"></script>
+</body>
+</html>

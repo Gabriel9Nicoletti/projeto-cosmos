@@ -1,0 +1,137 @@
+/* ===== PetNet - estilos compartilhados =====
+   As cores ficam aqui no topo: mudou aqui, muda no site todo. */
+:root{--azul:#0A0F2D;--azul2:#161C52;--ouro:#F9C74F;--violeta:#7861FF;--gelo:#F8FAFF}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+body{font-family:'Poppins',sans-serif;color:var(--gelo);min-height:100vh;
+ background:radial-gradient(circle at 85% 0,#2c2290 0,transparent 42%),var(--azul)}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.7;
+ background-image:radial-gradient(1.5px 1.5px at 12% 20%,#fff,transparent),radial-gradient(1px 1px at 30% 70%,#fff,transparent),
+ radial-gradient(1.5px 1.5px at 55% 12%,var(--ouro),transparent),radial-gradient(1px 1px at 75% 55%,#fff,transparent),
+ radial-gradient(1.5px 1.5px at 90% 85%,#fff,transparent),radial-gradient(1px 1px at 8% 88%,var(--ouro),transparent)}
+a{color:inherit;text-decoration:none}
+:focus-visible{outline:3px solid var(--ouro);outline-offset:2px}
+
+/* logo em texto (Pet branco + Net amarelo) e mascote redondo */
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:1.6rem}
+.logo b{color:var(--ouro)}
+.avatar{width:46px;height:46px;border-radius:50%;overflow:hidden;background:var(--gelo);border:2px solid var(--violeta);flex:none}
+.avatar img{width:170%;margin:8% 0 0 -38%;display:block}
+
+/* botoes */
+.btn{display:inline-block;border:0;border-radius:12px;padding:12px 22px;font:600 .95rem 'Poppins',sans-serif;cursor:pointer}
+.btn-ouro{background:linear-gradient(#FFD560,#F5A800);color:#1a1230}
+.btn-borda{background:transparent;color:var(--gelo);border:2px solid var(--violeta)}
+.btn:hover{filter:brightness(1.1)}
+
+/* topo / menu */
+.topo{position:relative;display:flex;align-items:center;gap:24px;flex-wrap:wrap;padding:16px 5%;border-bottom:1px solid #ffffff1a}
+.topo nav{display:flex;gap:20px;flex:1;flex-wrap:wrap;font-size:.9rem}
+.topo nav a{opacity:.8}.topo nav a:hover,.topo nav a.ativo{opacity:1;color:var(--ouro)}
+main{position:relative;padding:40px 5%;max-width:1200px;margin:auto}
+
+/* cartoes */
+.card{background:#ffffff0d;border:1px solid #7861ff55;border-radius:18px;padding:24px;backdrop-filter:blur(6px)}
+h1{font-size:clamp(2rem,5vw,3.2rem);line-height:1.15;font-weight:800}
+h1 em{color:var(--ouro);font-style:normal}
+h2{font-size:1.4rem;margin:36px 0 16px}
+.sub{opacity:.8;margin:14px 0 24px;max-width:46ch}
+
+/* login */
+.login{position:relative;min-height:100vh;display:grid;grid-template-columns:1.1fr .9fr;align-items:center;gap:40px;padding:5%}
+.mascote{background:var(--gelo);border-radius:28px;padding:10px;width:min(340px,80%);box-shadow:0 0 60px #7861ff88;margin-bottom:24px}
+.mascote img{width:100%;display:block;border-radius:20px}
+.abas{display:flex;gap:8px;margin-bottom:20px}
+.abas button{flex:1;padding:10px;border-radius:10px;border:1px solid #7861ff88;background:none;color:var(--gelo);font:600 .9rem 'Poppins',sans-serif;cursor:pointer}
+.abas button.ativa{background:var(--violeta)}
+label{display:block;font-size:.85rem;margin:14px 0 6px}
+input[type=text],input[type=password]{width:100%;padding:12px 14px;border-radius:10px;border:1px solid #7861ff88;background:#0A0F2D;color:var(--gelo);font:1rem 'Poppins',sans-serif}
+form .btn{width:100%;margin-top:20px}
+.msg{margin-top:14px;font-size:.88rem;min-height:1.3em}
+.msg.erro{color:#ff8fa3}.msg.ok{color:#8ff0b5}
+.dica{margin-top:16px;font-size:.8rem;opacity:.65}
+
+/* home */
+.hero{display:grid;grid-template-columns:1.2fr .8fr;gap:30px;align-items:center}
+.hero .btn{margin:0 10px 10px 0}
+.hero .mascote{margin:0 auto}
+.servicos{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:14px}
+.servicos a{display:block;text-align:center;padding:20px 10px;font-weight:600;font-size:.9rem}
+.servicos a span{display:block;font-size:1.8rem;margin-bottom:6px}
+.servicos a:hover{border-color:var(--ouro)}
+.passos{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
+.passos strong{color:var(--ouro)}.passos p{font-size:.85rem;opacity:.8;margin-top:4px}
+
+/* catalogo */
+.catalogo{display:grid;grid-template-columns:240px 1fr;gap:24px;align-items:start}
+.filtros label{display:flex;gap:8px;align-items:center;margin:10px 0;cursor:pointer}
+.filtros input{accent-color:var(--violeta);width:18px;height:18px}
+.item{display:flex;gap:16px;align-items:center;margin-bottom:14px;padding:16px}
+.foto{width:84px;height:84px;border-radius:14px;background:linear-gradient(135deg,var(--violeta),var(--azul2));display:grid;place-items:center;font-size:2.4rem;flex:none}
+.info{flex:1}.info h3{font-size:1.05rem}.info p{font-size:.82rem;opacity:.75;margin-top:2px}
+.selo{display:inline-block;font-size:.7rem;font-weight:600;padding:2px 10px;border-radius:99px;background:var(--violeta);margin-right:6px}
+.selo.verde{background:#0f7a4a}
+.preco{text-align:right;font-size:.8rem}.preco strong{display:block;font-size:1.2rem;color:var(--ouro)}.preco .btn{margin-top:8px;padding:8px 16px}
+
+@media(max-width:800px){.login,.hero,.catalogo{grid-template-columns:1fr}.item{flex-wrap:wrap}.preco{text-align:left}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* ===== Etapa 2: pedido, pets e pet shops ===== */
+input[type=number],input[type=date],input[type=time],select,textarea{width:100%;padding:12px 14px;border-radius:10px;border:1px solid #7861ff88;background:#0A0F2D;color:var(--gelo);font:1rem 'Poppins',sans-serif;color-scheme:dark}
+textarea{resize:vertical}
+.topo .btn{padding:8px 16px;font-size:.85rem}
+.duas{display:grid;grid-template-columns:minmax(0,420px) 1fr;gap:24px;align-items:start}
+.linha{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.opcoes{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px}
+.pet-op{display:flex;gap:8px;align-items:center;margin:8px 0;cursor:pointer;font-size:.92rem}
+.pet-op input{accent-color:var(--violeta);width:18px;height:18px}
+.topo-item{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+#itens .card{margin-bottom:14px}
+#itens .card p{font-size:.85rem;opacity:.8}
+.preco{display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+.add{padding:8px 14px;font-size:.8rem}
+@media(max-width:800px){.duas{grid-template-columns:1fr}}
+
+/* ===== Etapa 3: pedidos para os pet shops ===== */
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chip{font-size:.75rem;padding:3px 10px;border-radius:99px;border:1px solid #7861ff99}
+.chip.meu{background:#0f7a4a;border-color:#0f7a4a}
+.pet-bloco{margin-bottom:14px}
+.pet-bloco .opcoes{margin-top:10px;padding-top:10px;border-top:1px solid #ffffff1a}
+.ped{margin-bottom:16px}
+.ped p{font-size:.85rem;opacity:.85}
+.linha-pet{margin-top:12px}
+.acoes{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.selo.laranja{background:#b8730a}
+#qual{max-width:340px}
+
+/* ===== Etapa 4: cabeçalho com perfil e bolinha de pedidos ===== */
+.acoes-topo{display:flex;align-items:center;gap:12px}
+.bolinha{position:relative;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:#ffffff0d;border:2px solid var(--violeta);color:var(--gelo);cursor:pointer;padding:0}
+.bolinha svg{width:22px;height:22px}
+.bolinha:hover,.bolinha.ativo{border-color:var(--ouro);color:var(--ouro)}
+.contador{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:99px;background:var(--ouro);color:#1a1230;font:700 .7rem/20px 'Poppins',sans-serif;text-align:center}
+.perfil{position:relative}
+.menu-perfil{position:absolute;right:0;top:calc(100% + 10px);min-width:200px;background:var(--azul2);border:1px solid #7861ff88;border-radius:14px;padding:8px;z-index:20;box-shadow:0 12px 30px #0008}
+.menu-nome{padding:8px 12px;font-size:.8rem;opacity:.7;border-bottom:1px solid #ffffff1a;margin-bottom:6px}
+.menu-perfil a,.menu-perfil button{display:block;width:100%;text-align:left;padding:10px 12px;border-radius:8px;background:none;border:0;color:var(--gelo);font:.9rem 'Poppins',sans-serif;cursor:pointer}
+.menu-perfil a:hover,.menu-perfil button:hover{background:#7861ff55}
+.menu-perfil .sair{color:#ff8fa3}
+
+/* ===== Etapa 5: Meus serviços ===== */
+.grupo{margin:22px 0 10px;font-size:1.05rem;opacity:.9}
+
+/* ===== Etapa 6: filtros e grupos recolhíveis em Meus serviços ===== */
+.barra-filtros{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:0 0 8px}
+.pills{display:flex;flex-wrap:wrap;gap:8px}
+.pill{position:relative;cursor:pointer;margin:0}
+.pill input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.pill span{display:block;padding:7px 14px;border-radius:99px;border:1px solid #7861ff99;font-size:.85rem}
+.pill input:checked + span{background:var(--violeta);border-color:var(--violeta)}
+.pill input:focus-visible + span{outline:3px solid var(--ouro);outline-offset:2px}
+.barra-filtros .limpar{padding:7px 14px;font-size:.8rem}
+.grupo-det{margin:18px 0}
+.grupo-det summary{display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none;font-size:1.05rem;font-weight:600;padding:10px 4px;margin-bottom:10px;border-bottom:1px solid #ffffff1a}
+.grupo-det summary::-webkit-details-marker{display:none}
+.grupo-det summary::before{content:"";width:9px;height:9px;border-right:2px solid var(--ouro);border-bottom:2px solid var(--ouro);transform:rotate(-45deg);transition:transform .2s}
+.grupo-det[open] summary::before{transform:rotate(45deg)}
