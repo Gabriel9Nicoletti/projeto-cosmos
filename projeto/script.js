@@ -1,0 +1,1347 @@
+
+
+
+
+
+
+// ===== PetNet - comportamento do site =====
+// Login de teste (sem banco de dados por enquanto)
+const USUARIO = "cosmos";
+const SENHA = "12312344";
+
+const pagina = document.body.dataset.pagina;
+const logado = sessionStorage.getItem("petnet_logado") === "sim";
+// Dados de quem está logado (nome, telefone e e-mail), guardados ao entrar
+const usuario = (() => { try { return JSON.parse(sessionStorage.getItem("petnet_usuario")) || {}; } catch (e) { return {}; } })();
+// Dono dos dados: cada pet, pet shop e pedido guarda de qual conta ele é
+const DONO = usuario.id || usuario.email || usuario.nome || USUARIO;
+if (pagina !== "login" && !logado) location.href = "index.html";
+if (pagina === "login" && logado) location.href = "home.html";
+
+// ---------- Ferramentas ----------
+// Sem banco de dados, guardamos tudo no navegador (localStorage).
+const ler = (chave) => { try { return JSON.parse(localStorage.getItem(chave)) || []; } catch (e) { return []; } };
+const salvar = (chave, valor) => localStorage.setItem(chave, JSON.stringify(valor));
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const novoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+const dataBR = (d) => d.split("-").reverse().join("/");
+const TIPOS = { banho: "Banho e Tosa", vet: "Veterinário", hosp: "Hospedagem", sitter: "Pet Sitter", creche: "Creche", passeio: "Passeio" };
+
+// Valida o CPF conferindo os dois dígitos verificadores.
+function cpfValido(c) {
+  const d = String(c || "").replace(/\D/g, "");
+  if (d.length !== 11 || /^(\d)\1{10}$/.test(d)) return false;
+  for (let t = 9; t < 11; t++) {
+    let soma = 0;
+    for (let i = 0; i < t; i++) soma += Number(d[i]) * (t + 1 - i);
+    if (((soma * 10) % 11) % 10 !== Number(d[t])) return false;
+  }
+  return true;
+}
+
+// Recupera os dados mais recentes da conta, sem depender dos dados antigos da sessão.
+// O login de teste também ganha um perfil editável, salvo separadamente no navegador.
+function contaAtual() {
+  if (DONO === USUARIO) {
+    let teste;
+    try { teste = JSON.parse(localStorage.getItem("petnet_conta_teste")) || null; } catch (e) { teste = null; }
+    if (!teste) {
+      teste = { id: USUARIO, nome: usuario.nome || USUARIO, cpf: usuario.cpf || "", telefone: usuario.telefone || "", email: usuario.email || "", senha: SENHA };
+      localStorage.setItem("petnet_conta_teste", JSON.stringify(teste));
+    }
+    return { ...teste, id: USUARIO };
+  }
+
+  const contas = ler("petnet_contas");
+  const conta = contas.find((c) => (c.id || c.email) === DONO || c.email === usuario.email || c.email === usuario.id);
+  return conta ? { ...conta, id: conta.id || conta.email || DONO } : { ...usuario, id: DONO, senha: "" };
+}
+
+// Atualiza o cadastro e a sessão sem trocar o identificador interno da conta.
+// Assim, mudar o e-mail não desassocia pets, pet shops ou pedidos já cadastrados.
+function salvarContaAtual(conta) {
+  const atualizada = { ...conta, id: conta.id || DONO };
+  if (DONO === USUARIO) {
+    localStorage.setItem("petnet_conta_teste", JSON.stringify(atualizada));
+  } else {
+    const contas = ler("petnet_contas");
+    const indice = contas.findIndex((c) => (c.id || c.email) === DONO || c.email === conta.emailAntigo);
+    delete atualizada.emailAntigo;
+    if (indice >= 0) contas[indice] = atualizada;
+    else contas.push(atualizada);
+    salvar("petnet_contas", contas);
+  }
+  sessionStorage.setItem("petnet_usuario", JSON.stringify({
+    id: atualizada.id, nome: atualizada.nome, cpf: atualizada.cpf,
+    telefone: atualizada.telefone, email: atualizada.email
+  }));
+  return atualizada;
+}
+
+// Dados salvos antes de existir "dono" passam a ser de quem está logado agora.
+// Mantemos essa compatibilidade para não perder os cadastros de teste já existentes.
+if (logado) ["petnet_pets", "petnet_petshops", "petnet_pedidos"].forEach((k) => salvar(k, ler(k).map((x) => ({ ...x, dono: x.dono || DONO }))));
+
+// Converte os aceites antigos (um por pedido/pet shop) para um por pet/serviço.
+// Pedidos antigos não são apagados: cada aceite antigo é desdobrado para os serviços do pedido.
+function migrarPedidos() {
+  const pedidos = ler("petnet_pedidos");
+  let mudou = false;
+
+  pedidos.forEach((p) => {
+    if (!p.id) {
+      p.id = novoId();
+      mudou = true;
+    }
+    if (!Array.isArray(p.itens)) {
+      p.itens = [];
+      mudou = true;
+    }
+    if (!Array.isArray(p.solicitacoes)) {
+      p.solicitacoes = [];
+      mudou = true;
+    }
+
+    p.itens.forEach((it, indicePet) => {
+      if (!it.petId) {
+        it.petId = it.id || `${p.id}-pet-${indicePet + 1}`;
+        mudou = true;
+      }
+      if (!Array.isArray(it.servicos)) {
+        it.servicos = [];
+        mudou = true;
+      }
+    });
+
+    const antigos = Array.isArray(p.aceites) ? p.aceites : [];
+    const convertidos = [];
+
+    antigos.forEach((a) => {
+      if (!a || typeof a !== "object") return;
+
+      // O formato novo já identifica o pet e o serviço aceito.
+      if (a.petId && a.servico) {
+        const pet = p.itens.find((it) => it.petId === a.petId);
+        convertidos.push({
+          ...a,
+          petNome: a.petNome || (pet && pet.nome) || "Pet",
+          // Aceites gravados em versões anteriores já foram confirmados pelo fluxo antigo.
+          confirmado: a.confirmado !== false,
+          concluido: Boolean(a.concluido),
+          concluidoEm: a.concluidoEm || null,
+        });
+        return;
+      }
+
+      // No formato antigo, aceitar significava aceitar todos os serviços do pedido.
+      p.itens.forEach((it) => {
+        it.servicos.forEach((servico) => {
+          convertidos.push({
+            petshop: a.petshop,
+            nome: a.nome || "Pet shop",
+            petId: it.petId,
+            petNome: it.nome || "Pet",
+            servico,
+            confirmado: true,
+            concluido: Boolean(a.concluido),
+            concluidoEm: a.concluidoEm || null,
+          });
+        });
+      });
+      mudou = true;
+    });
+
+    // Evita duplicar o mesmo serviço caso os dados já tenham sido parcialmente migrados.
+    const unicos = new Map();
+    convertidos.forEach((a) => {
+      const chave = `${a.petshop}::${a.petId}::${a.servico}`;
+      const existente = unicos.get(chave);
+      if (!existente) {
+        unicos.set(chave, a);
+      } else if (a.concluido && !existente.concluido) {
+        existente.concluido = true;
+        existente.concluidoEm = a.concluidoEm || existente.concluidoEm || null;
+        mudou = true;
+      }
+    });
+
+    const novosAceites = [...unicos.values()];
+    if (!Array.isArray(p.aceites) || JSON.stringify(p.aceites) !== JSON.stringify(novosAceites)) {
+      p.aceites = novosAceites;
+      mudou = true;
+    }
+  });
+
+  if (mudou) salvar("petnet_pedidos", pedidos);
+}
+migrarPedidos();
+
+// Só os itens da conta atual, guardando a posição original (para poder remover).
+const doDono = (chave) => ler(chave).map((x, i) => ({ x, i })).filter(({ x }) => x.dono === DONO);
+
+// Consultas usadas nas telas de pedidos e serviços.
+// O pet shop precisa oferecer TODOS os serviços de TODOS os pets para enviar uma proposta.
+const todosServicosPedido = (p) => (p.itens || []).flatMap((it) => (it.servicos || []).map((servico) => ({
+  petId: it.petId, petNome: it.nome || "Pet", servico
+})));
+const petshopOfereceTodos = (p, c) => {
+  const solicitados = todosServicosPedido(p);
+  const oferecidos = Array.isArray(c.tipos) ? c.tipos : [];
+  return solicitados.length > 0 && solicitados.every((item) => oferecidos.includes(item.servico));
+};
+const solicitacoesDoPetShop = (p, petshopId) =>
+  (Array.isArray(p.solicitacoes) ? p.solicitacoes : []).filter((s) => s.petshop === petshopId);
+const solicitacaoDoPetShop = (p, petshopId) => {
+  const lista = solicitacoesDoPetShop(p, petshopId);
+  return lista.length ? lista[lista.length - 1] : null;
+};
+const aceitesDoPetShop = (p, petshopId) =>
+  (Array.isArray(p.aceites) ? p.aceites : []).filter((a) => a.petshop === petshopId && a.confirmado !== false);
+const aceitesDaSolicitacao = (p, solicitacaoId) =>
+  (Array.isArray(p.aceites) ? p.aceites : []).filter((a) => a.solicitacaoId === solicitacaoId);
+const aceiteDoServico = (p, petshopId, petId, servico) =>
+  (Array.isArray(p.aceites) ? p.aceites : []).find((a) => a.petshop === petshopId && a.petId === petId && a.servico === servico);
+const temPropostaDoPetShop = (p, petshopId) => {
+  const solicitacao = solicitacaoDoPetShop(p, petshopId);
+  if (solicitacao && ["aguardando_cliente", "confirmada", "recusada_cliente", "nao_selecionada"].includes(solicitacao.status)) return true;
+  // Registros de versões antigas já equivalem a uma proposta aceita.
+  return aceitesDoPetShop(p, petshopId).length > 0;
+};
+function linkZapSolicitacao(p, c) {
+  const resumo = todosServicosPedido(p).map((item) =>
+    `${item.petNome}: ${TIPOS[item.servico] || item.servico}`).join("; ");
+  const texto = `Olá, ${p.nome}! Aqui é do ${c.nome}, pela PetNet. Analisamos seu pedido ${p.protocolo} e oferecemos todos os serviços solicitados (${resumo}). Enviamos uma proposta para você. Para confirmar o atendimento, entre na PetNet e acesse Meus pedidos. Vamos combinar os detalhes por aqui!`;
+  const telefone = String(p.whatsapp || "").replace(/\D/g, "");
+  const telefoneComPais = telefone.startsWith("55") ? telefone : "55" + telefone;
+  return "https://wa.me/" + telefoneComPais + "?text=" + encodeURIComponent(texto);
+}
+
+// Máscara de telefone: formata enquanto a pessoa digita
+function mascaraTel(campo) {
+  campo.oninput = () => {
+    campo.value = campo.value.replace(/\D/g, "").slice(0, 11).replace(/^(\d{2})(\d)/, "($1) $2").replace(/(\d{4,5})(\d{4})$/, "$1-$2");
+  };
+}
+// Máscara de CPF: 000.000.000-00
+function mascaraCpf(campo) {
+  campo.oninput = () => {
+    campo.value = campo.value.replace(/\D/g, "").slice(0, 11).replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d{1,2})$/, "$1-$2");
+  };
+}
+// Clique em "Remover": apaga o item da posição data-i
+function ligarRemover(el, chave, depois) {
+  el.addEventListener("click", (e) => {
+    const b = e.target.closest(".rem");
+    if (!b) return;
+    const v = ler(chave);
+    v.splice(+b.dataset.i, 1);
+    salvar(chave, v);
+    depois();
+  });
+}
+// Detalhes de data e horário do pedido, compartilhados entre as telas.
+function linhaDataPedido(p) {
+  return `<p>📅 ${p.data ? dataBR(p.data) : "Data não informada"}${p.hora ? ` às ${esc(p.hora)}` : ""}</p>`;
+}
+
+// Link do WhatsApp com mensagem pronta e somente os serviços aceitos por este pet shop.
+function linkZap(p, c, selecionados) {
+  const registros = Array.isArray(selecionados) ? selecionados : aceitesDoPetShop(p, c.id);
+  const resumo = registros.map((a) => {
+    const pet = (p.itens || []).find((it) => it.petId === a.petId);
+    const nomePet = (pet && pet.nome) || a.petNome || "Pet";
+    return `${nomePet}: ${TIPOS[a.servico] || a.servico}`;
+  }).join("; ");
+  const texto = `Olá, ${p.nome}! Aqui é do ${c.nome}, pela PetNet. Vimos o seu pedido ${p.protocolo} (${resumo || "serviços do seu pedido"}) e podemos atender. Vamos combinar os detalhes?`;
+  const telefone = String(p.whatsapp || "").replace(/\D/g, "");
+  const telefoneComPais = telefone.startsWith("55") ? telefone : "55" + telefone;
+  return "https://wa.me/" + telefoneComPais + "?text=" + encodeURIComponent(texto);
+}
+
+// Serviços exibidos ao pet shop. A proposta só pode ser enviada quando todos forem oferecidos.
+function corpoPedidoRecebido(p, c) {
+  const oferecidos = Array.isArray(c.tipos) ? c.tipos : [];
+  const solicitacao = solicitacaoDoPetShop(p, c.id);
+  return linhaDataPedido(p) + (p.itens || []).map((it) => {
+    const servicos = (it.servicos || []).map((servico) => {
+      const aceite = aceiteDoServico(p, c.id, it.petId, servico);
+      let texto = "Disponível";
+      let classe = "";
+      if (!oferecidos.includes(servico)) {
+        texto = "Não oferecido";
+        classe = "indisponivel";
+      } else if (aceite && aceite.confirmado !== false) {
+        texto = aceite.concluido ? "Concluído" : "Confirmado pelo cliente";
+        classe = aceite.concluido ? "concluido" : "aceito";
+      } else if (solicitacao && solicitacao.status === "aguardando_cliente") {
+        texto = "Aguardando cliente";
+        classe = "aguardando";
+      } else if (solicitacao && solicitacao.status === "recusada_cliente") {
+        texto = "Proposta recusada";
+        classe = "indisponivel";
+      } else if (solicitacao && solicitacao.status === "nao_selecionada") {
+        texto = "Outra proposta escolhida";
+        classe = "indisponivel";
+      }
+      return `<span class="chip ${classe}">${esc(TIPOS[servico] || servico)} · ${texto}</span>`;
+    }).join("");
+
+    return `<div class="linha-pet">
+      <strong>${esc(it.nome)}</strong> <small>${esc(it.especie)} · ${esc(it.raca)} · ${esc(it.peso)} kg</small>
+      <div class="servicos-pedido">${servicos}</div>
+      ${it.medico ? `<p>🩺 ${esc(it.medico)}</p>` : ""}
+    </div>`;
+  }).join("") + (p.obs ? `<p class="linha-pet">💬 ${esc(p.obs)}</p>` : "");
+}
+
+// Resumo por serviço para o cliente acompanhar propostas, confirmações e conclusões.
+function corpoPedidoCliente(p) {
+  return linhaDataPedido(p) + (p.itens || []).map((it) => {
+    const servicos = (it.servicos || []).map((servico) => {
+      const registros = (p.aceites || []).filter((a) => a.petId === it.petId && a.servico === servico);
+      const situacao = registros.length
+        ? `<div class="aceites-cliente">${registros.map((a) => {
+          const sol = (p.solicitacoes || []).find((s) => s.id === a.solicitacaoId);
+          let texto;
+          let classe;
+          if (a.confirmado !== false) {
+            texto = a.concluido ? "Concluído" : "Confirmado por você";
+            classe = a.concluido ? "feito" : "andamento";
+          } else if (sol && sol.status === "nao_selecionada") {
+            texto = "Outra proposta escolhida";
+            classe = "pendente";
+          } else if (sol && sol.status === "recusada_cliente") {
+            texto = "Proposta recusada";
+            classe = "pendente";
+          } else {
+            texto = "Aguardando sua confirmação";
+            classe = "pendente";
+          }
+          return `<span class="status-texto ${classe}">${esc(a.nome || "Pet shop")} · ${texto}</span>`;
+        }).join("")}</div>`
+        : '<span class="status-texto pendente">Aguardando pet shop</span>';
+      return `<div class="status-servico"><span class="chip">${esc(TIPOS[servico] || servico)}</span>${situacao}</div>`;
+    }).join("");
+
+    return `<div class="linha-pet">
+      <strong>${esc(it.nome)}</strong> <small>${esc(it.especie)} · ${esc(it.raca)} · ${esc(it.peso)} kg</small>
+      <div class="lista-status-servicos">${servicos}</div>
+      ${it.medico ? `<p>🩺 ${esc(it.medico)}</p>` : ""}
+    </div>`;
+  }).join("") + (p.obs ? `<p class="linha-pet">💬 ${esc(p.obs)}</p>` : "");
+}
+
+function statusPedido(p) {
+  const solicitacaoConfirmada = (p.solicitacoes || []).find((s) => s.status === "confirmada");
+  if (solicitacaoConfirmada) {
+    const registros = aceitesDaSolicitacao(p, solicitacaoConfirmada.id);
+    if (registros.length && registros.every((a) => a.concluido)) return { texto: "Concluído", classe: "verde" };
+    return { texto: "Confirmado", classe: "verde" };
+  }
+
+  // Compatibilidade com pedidos aceitos antes da etapa de propostas ao cliente.
+  const antigosConfirmados = (p.aceites || []).filter((a) => a.confirmado !== false);
+  const totalServicos = todosServicosPedido(p).length;
+  if (antigosConfirmados.length && antigosConfirmados.every((a) => a.concluido) && antigosConfirmados.length >= totalServicos) {
+    return { texto: "Concluído", classe: "verde" };
+  }
+  if (antigosConfirmados.length >= totalServicos && totalServicos > 0) {
+    return { texto: "Confirmado", classe: "verde" };
+  }
+  if (antigosConfirmados.length) {
+    return { texto: "Parcialmente confirmado", classe: "laranja" };
+  }
+  if ((p.solicitacoes || []).some((s) => s.status === "aguardando_cliente")) {
+    return { texto: "Aguardando sua confirmação", classe: "laranja" };
+  }
+  return { texto: "Pendente", classe: "laranja" };
+}
+
+// ---------- Cabeçalho (igual em todas as páginas) ----------
+// Conta pedidos completos e compatíveis que ainda não receberam proposta daquele pet shop.
+function contarNovos() {
+  const bolha = document.getElementById("novos");
+  if (!bolha) return;
+  const casas = doDono("petnet_petshops").map(({ x }) => x);
+  const recusas = ler("petnet_recusas");
+  const pedidos = ler("petnet_pedidos");
+  const novos = casas.length ? pedidos.filter((p) => casas.some((c) => {
+    const recusado = recusas.some((r) => r.pedido === p.id && r.petshop === c.id);
+    return !recusado && petshopOfereceTodos(p, c) && !temPropostaDoPetShop(p, c.id);
+  })).length : 0;
+  bolha.textContent = novos > 9 ? "9+" : novos;
+  bolha.hidden = novos === 0;
+}
+
+const ICONE_CAIXA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.7 4H7.3a2 2 0 0 0-1.8 1.1z"/></svg>';
+const ICONE_PERFIL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>';
+
+const topo = document.getElementById("topo");
+if (topo) {
+  const l = (arq, txt, p) => `<a href="${arq}"${pagina === p ? ' class="ativo"' : ""}>${txt}</a>`;
+  topo.innerHTML = `<a class="logo" href="home.html"><span class="avatar"><img src="imagens/mascote.jpeg" alt=""></span><span>Pet<b>Net</b></span></a>
+   <nav>${l("pedido.html", "Novo pedido", "pedido")}${l("cadastrar-pet.html", "Meus pets", "pet")}${l("cadastrar-petshop.html", "Cadastrar pet shop", "petshop")}<a href="#">Contato</a></nav>
+   <div class="acoes-topo">
+    <a class="bolinha${pagina === "recebidos" ? " ativo" : ""}" href="pedidos-recebidos.html" title="Pedidos recebidos" aria-label="Pedidos recebidos">${ICONE_CAIXA}<span class="contador" id="novos" hidden></span></a>
+    <div class="perfil">
+     <button class="bolinha${pagina === "perfil" || pagina === "meus" || pagina === "meusservicos" || pagina === "meuspetshops" ? " ativo" : ""}" id="btn-perfil" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Perfil">${ICONE_PERFIL}</button>
+     <div class="menu-perfil" id="menu-perfil" role="menu" hidden>
+      <p class="menu-nome">${esc(contaAtual().nome || usuario.nome || USUARIO)}</p>
+      <a href="perfil.html" role="menuitem"${pagina === "perfil" ? ' class="ativo"' : ""}>Perfil</a>
+      <a href="meus-petshops.html" role="menuitem"${pagina === "meuspetshops" ? ' class="ativo"' : ""}>Meus petshops</a>
+      <a href="meus-pedidos.html" role="menuitem">Meus pedidos</a>
+      <a href="meus-servicos.html" role="menuitem">Meus serviços</a>
+      <button class="sair" type="button" role="menuitem">Sair</button>
+     </div>
+    </div>
+   </div>`;
+  contarNovos();
+
+  // abre e fecha o menu do perfil
+  const btn = document.getElementById("btn-perfil");
+  const menu = document.getElementById("menu-perfil");
+  const fechar = () => { menu.hidden = true; btn.setAttribute("aria-expanded", "false"); };
+  btn.onclick = (e) => {
+    e.stopPropagation();
+    const abrir = menu.hidden;
+    menu.hidden = !abrir;
+    btn.setAttribute("aria-expanded", String(abrir));
+  };
+  document.addEventListener("click", (e) => { if (!menu.contains(e.target)) fechar(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { fechar(); btn.focus(); } });
+}
+document.querySelectorAll(".sair").forEach((b) => {
+  b.onclick = () => { sessionStorage.removeItem("petnet_logado"); location.href = "index.html"; };
+});
+
+// ---------- Login e criar conta ----------
+if (pagina === "login") {
+  const formLogin = document.getElementById("form-login");
+  const formCriar = document.getElementById("form-criar");
+  const msg = document.getElementById("mensagem");
+  const abaEntrar = document.getElementById("aba-entrar");
+  const abaCriar = document.getElementById("aba-criar");
+  mascaraCpf(document.getElementById("c-cpf"));
+  mascaraTel(document.getElementById("c-tel"));
+
+  function mostrar(criar) {
+    formLogin.hidden = criar;
+    formCriar.hidden = !criar;
+    abaEntrar.classList.toggle("ativa", !criar);
+    abaCriar.classList.toggle("ativa", criar);
+    msg.textContent = "";
+  }
+  abaEntrar.onclick = () => mostrar(false);
+  abaCriar.onclick = () => mostrar(true);
+
+  // guarda quem entrou e vai para a Home
+  function entrar(u) {
+    sessionStorage.setItem("petnet_logado", "sim");
+    sessionStorage.setItem("petnet_usuario", JSON.stringify(u));
+    location.href = "home.html";
+  }
+  formLogin.onsubmit = (e) => {
+    e.preventDefault();
+    const id = document.getElementById("usuario").value.trim();
+    const senha = document.getElementById("senha").value;
+    const soNumeros = id.replace(/\D/g, "");
+    // 1) login de teste: depois de editar o perfil, aceita também o e-mail ou CPF salvos nele.
+    let teste;
+    try { teste = JSON.parse(localStorage.getItem("petnet_conta_teste")) || null; } catch (e) { teste = null; }
+    const testeTemEsseLogin = id.toLowerCase() === USUARIO || (teste && (
+      (teste.email && String(teste.email).toLowerCase() === id.toLowerCase()) ||
+      (soNumeros && String(teste.cpf || "").replace(/\D/g, "") === soNumeros)
+    ));
+    if (testeTemEsseLogin) {
+      const senhaTeste = teste ? teste.senha : SENHA;
+      if (senha === senhaTeste) {
+        const dados = teste || { id: USUARIO, nome: USUARIO, cpf: "", telefone: "", email: "", senha: SENHA };
+        localStorage.setItem("petnet_conta_teste", JSON.stringify(dados));
+        return entrar({ id: USUARIO, nome: dados.nome, cpf: dados.cpf, telefone: dados.telefone, email: dados.email });
+      }
+    }
+    // 2) conta criada no site: entra com e-mail ou CPF
+    const conta = ler("petnet_contas").find((c) => (String(c.email || "").toLowerCase() === id.toLowerCase() || (soNumeros && String(c.cpf || "").replace(/\D/g, "") === soNumeros)) && c.senha === senha);
+    if (conta) return entrar({ id: conta.id || conta.email, nome: conta.nome, cpf: conta.cpf, telefone: conta.telefone, email: conta.email });
+    msg.className = "msg erro";
+    msg.textContent = "Dados incorretos. Confira e tente de novo.";
+  };
+
+  formCriar.onsubmit = (e) => {
+    e.preventDefault();
+    msg.className = "msg erro";
+    const nome = document.getElementById("c-nome").value.trim().replace(/\s+/g, " ");
+    const cpf = document.getElementById("c-cpf").value;
+    const telefone = document.getElementById("c-tel").value;
+    const email = document.getElementById("c-email").value.trim().toLowerCase();
+    const senha = document.getElementById("c-senha").value;
+    if (nome.split(" ").length < 2) { msg.textContent = "Digite o nome completo (nome e sobrenome)."; return; }
+    if (!cpfValido(cpf)) { msg.textContent = "CPF inválido. Confira os números."; return; }
+    if (telefone.replace(/\D/g, "").length < 10) { msg.textContent = "Digite o telefone com DDD."; return; }
+    const contas = ler("petnet_contas");
+    if (contas.some((c) => String(c.cpf || "").replace(/\D/g, "") === cpf.replace(/\D/g, "") || String(c.email || "").toLowerCase() === email)) { msg.textContent = "Já existe uma conta com esse CPF ou e-mail."; return; }
+    contas.push({ id: email, nome, cpf, telefone, email, senha });
+    salvar("petnet_contas", contas);
+    entrar({ id: email, nome, telefone, email });
+  };
+}
+
+// ---------- Novo pedido (cliente) ----------
+if (pagina === "pedido") {
+  const pets = doDono("petnet_pets").map(({ x }) => x);
+  const form = document.getElementById("form-pedido");
+  const blocos = document.getElementById("blocos");
+  const msg = document.getElementById("mensagem");
+  const resumoContato = document.getElementById("resumo-contato");
+  const conta = contaAtual();
+
+  if (resumoContato) {
+    const telefoneValido = String(conta.telefone || "").replace(/\D/g, "").length >= 10;
+    resumoContato.innerHTML = telefoneValido
+      ? `Pedido em nome de <strong>${esc(conta.nome)}</strong>. O contato será feito pelo WhatsApp <strong>${esc(conta.telefone)}</strong>, salvo no seu perfil.`
+      : `Antes de enviar um pedido, complete seu nome e telefone/WhatsApp no <a href="perfil.html"><u>Perfil</u></a>. Esses dados serão usados automaticamente.`;
+  }
+
+  if (!pets.length) {
+    form.hidden = true;
+    document.getElementById("sem-pets").hidden = false;
+  } else {
+    // um bloco por pet: marcou o pet, aparecem os serviços dele
+    blocos.innerHTML = pets.map((p) => `<div class="card pet-bloco">
+      <label class="pet-op"><input type="checkbox" class="usar" data-id="${p.id}"> <strong>${esc(p.nome)}</strong> <small>${esc(p.especie)} · ${esc(p.raca)}</small></label>
+      <div class="opcoes" hidden>${Object.entries(TIPOS).map(([k, v]) => `<label class="pet-op"><input type="checkbox" value="${k}"> ${v}</label>`).join("")}</div></div>`).join("");
+    blocos.addEventListener("change", (e) => {
+      const u = e.target.closest(".usar");
+      if (u) u.closest(".pet-bloco").querySelector(".opcoes").hidden = !u.checked;
+    });
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      msg.className = "msg erro";
+      const itens = [];
+      for (const b of blocos.querySelectorAll(".pet-bloco")) {
+        const usar = b.querySelector(".usar");
+        if (!usar.checked) continue;
+        const pet = pets.find((p) => p.id === usar.dataset.id);
+        const servicos = [...b.querySelectorAll(".opcoes input:checked")].map((c) => c.value);
+        if (!servicos.length) { msg.textContent = "Escolha pelo menos um serviço para " + pet.nome + "."; return; }
+        itens.push({ petId: pet.id, nome: pet.nome, especie: pet.especie, raca: pet.raca, peso: pet.peso, medico: pet.medico, servicos });
+      }
+      if (!itens.length) { msg.textContent = "Marque pelo menos um pet."; return; }
+      const contaAtualizada = contaAtual();
+      const nome = String(contaAtualizada.nome || "").trim();
+      const whatsapp = String(contaAtualizada.telefone || "").trim();
+      if (nome.split(/\s+/).filter(Boolean).length < 2 || whatsapp.replace(/\D/g, "").length < 10) {
+        msg.textContent = "Complete seu nome completo e telefone com DDD no Perfil antes de enviar o pedido.";
+        return;
+      }
+      const protocolo = "#PN-" + Math.floor(1000 + Math.random() * 9000);
+      const pedidos = ler("petnet_pedidos");
+      pedidos.push({ id: novoId(), protocolo, nome, whatsapp, data: document.getElementById("data").value, hora: document.getElementById("hora").value, obs: document.getElementById("obs").value.trim(), itens, aceites: [], dono: DONO });
+      salvar("petnet_pedidos", pedidos);
+      form.hidden = true;
+      document.getElementById("sucesso").innerHTML = `<div class="card"><h2 style="margin-top:0">Pedido enviado!</h2>
+        <p>Protocolo <strong>${protocolo}</strong>. Ele já aparece para os pet shops cadastrados.</p>
+        <div class="acoes"><a class="btn btn-ouro" href="meus-pedidos.html">Ver meus pedidos</a><a class="btn btn-borda" href="pedido.html">Fazer outro pedido</a></div></div>`;
+    };
+  }
+}
+
+// ---------- Meus pedidos (cliente) ----------
+if (pagina === "meus") {
+  const lista = document.getElementById("lista");
+
+  function painelAvaliacao(p, solicitacao) {
+    const avaliacoes = ler("petnet_avaliacoes");
+    const doPetShop = avaliacoes.filter((a) => a.petshop === solicitacao.petshop);
+    const media = doPetShop.length
+      ? (doPetShop.reduce((soma, a) => soma + Number(a.nota || 0), 0) / doPetShop.length).toFixed(1)
+      : null;
+    const minha = doPetShop.find((a) => a.pedido === p.id && a.dono === DONO);
+    const registros = aceitesDaSolicitacao(p, solicitacao.id);
+    const concluido = registros.length > 0 && registros.every((a) => a.concluido);
+    const resumo = media
+      ? `<p class="media-avaliacao">★ ${media}/5 · ${doPetShop.length} avaliação(ões)</p>`
+      : '<p class="dica">Este pet shop ainda não recebeu avaliações.</p>';
+    const listaAvaliacoes = doPetShop.length
+      ? `<details class="avaliacoes-lista"><summary>Ver avaliações deste pet shop (${doPetShop.length})</summary>
+          ${[...doPetShop].sort((a, b) => new Date(b.data) - new Date(a.data)).slice(0, 5).map((a) => `
+            <div class="avaliacao-item"><strong>${esc(a.nomeCliente || "Cliente PetNet")} · ${"★".repeat(Number(a.nota || 0))}${"☆".repeat(5 - Number(a.nota || 0))}</strong>
+              ${a.comentario ? `<p>${esc(a.comentario)}</p>` : ""}
+              <small>${a.data ? new Date(a.data).toLocaleDateString("pt-BR") : ""}</small>
+            </div>`).join("")}
+        </details>`
+      : "";
+
+    let acaoAvaliacao = "";
+    if (minha) {
+      acaoAvaliacao = `<div class="minha-avaliacao"><strong>Sua avaliação: ${"★".repeat(Number(minha.nota))}${"☆".repeat(5 - Number(minha.nota))}</strong>${minha.comentario ? `<p>${esc(minha.comentario)}</p>` : ""}</div>`;
+    } else if (concluido) {
+      acaoAvaliacao = `<form class="form-avaliacao" data-pedido="${esc(p.id)}" data-shop="${esc(solicitacao.petshop)}">
+        <strong>Avalie o atendimento</strong>
+        <label>Nota</label>
+        <select name="nota" required>
+          <option value="">Escolha uma nota</option>
+          <option value="5">5 estrelas — Excelente</option>
+          <option value="4">4 estrelas — Muito bom</option>
+          <option value="3">3 estrelas — Bom</option>
+          <option value="2">2 estrelas — Regular</option>
+          <option value="1">1 estrela — Ruim</option>
+        </select>
+        <label>Comentário (opcional)</label>
+        <textarea name="comentario" rows="3" maxlength="500" placeholder="Conte como foi sua experiência"></textarea>
+        <button class="btn btn-ouro" type="submit">Enviar avaliação</button>
+      </form>`;
+    } else {
+      acaoAvaliacao = '<p class="dica">A avaliação ficará disponível quando o pet shop concluir todos os serviços.</p>';
+    }
+    return `<section class="painel-avaliacao"><h4>Avaliações de ${esc(solicitacao.nome || "Pet shop")}</h4>${resumo}${listaAvaliacoes}${acaoAvaliacao}</section>`;
+  }
+
+  function cartaoSolicitacao(p, s) {
+    const registros = aceitesDaSolicitacao(p, s.id);
+    const total = todosServicosPedido(p).length;
+    const finalizados = registros.filter((a) => a.concluido).length;
+    let estado = "Aguardando sua confirmação";
+    let detalhe = "O pet shop enviou uma proposta pelo WhatsApp. Confira os serviços e confirme se deseja seguir com este atendimento.";
+    let acoes = `<div class="acoes"><button class="btn btn-ouro acao" type="button" data-a="confirmar-solicitacao" data-pedido="${esc(p.id)}" data-solicitacao="${esc(s.id)}">Confirmar atendimento</button><button class="btn btn-borda acao" type="button" data-a="recusar-solicitacao" data-pedido="${esc(p.id)}" data-solicitacao="${esc(s.id)}">Recusar proposta</button></div>`;
+    if (s.status === "confirmada") {
+      estado = "Confirmado por você";
+      detalhe = `O pet shop concluiu ${finalizados} de ${registros.length || total} serviço(s). A conclusão é marcada pelo próprio pet shop.`;
+      acoes = "";
+    } else if (s.status === "recusada_cliente") {
+      estado = "Proposta recusada";
+      detalhe = "Você recusou esta proposta.";
+      acoes = "";
+    } else if (s.status === "nao_selecionada") {
+      estado = "Outra proposta escolhida";
+      detalhe = "Você confirmou a proposta de outro pet shop para este pedido.";
+      acoes = "";
+    }
+
+    const servicos = (s.servicos || todosServicosPedido(p)).map((item) => {
+      const pet = (p.itens || []).find((it) => it.petId === item.petId);
+      return `<span class="chip">${esc((pet && pet.nome) || item.petNome || "Pet")}: ${esc(TIPOS[item.servico] || item.servico)}</span>`;
+    }).join("");
+    return `<div class="solicitacao-cliente">
+      <div class="topo-item"><strong>${esc(s.nome || "Pet shop")}</strong><span class="selo ${s.status === "confirmada" ? "verde" : "laranja"}">${estado}</span></div>
+      <p>${detalhe}</p><div class="servicos-pedido">${servicos}</div>${acoes}
+      ${s.status === "confirmada" ? painelAvaliacao(p, s) : ""}
+    </div>`;
+  }
+
+  function desenhar() {
+    const detalhesAbertos = new Set([...lista.querySelectorAll("details.pedido-detalhes[open]")].map((d) => d.dataset.pedido));
+    const todos = ler("petnet_pedidos").map((p, i) => ({ p, i })).filter(({ p }) => p.dono === DONO).reverse();
+    lista.innerHTML = todos.map(({ p, i }) => {
+      const estado = statusPedido(p);
+      const solicitacoes = Array.isArray(p.solicitacoes) ? p.solicitacoes : [];
+      const propostas = solicitacoes.length
+        ? solicitacoes.map((s) => cartaoSolicitacao(p, s)).join("")
+        : '<p class="sub">Nenhum pet shop enviou uma solicitação ainda.</p>';
+      return `<article class="card ped pedido-card">
+        <details class="pedido-detalhes" data-pedido="${esc(p.id)}"${detalhesAbertos.has(p.id) ? " open" : ""}>
+          <summary><span><strong>Pedido ${esc(p.protocolo)}</strong><small>${p.data ? dataBR(p.data) : "Data não informada"}${p.hora ? " · " + esc(p.hora) : ""}</small></span><span class="selo ${estado.classe}">${estado.texto}</span><span class="seta-detalhes" aria-hidden="true"></span></summary>
+          <div class="pedido-conteudo">
+            ${corpoPedidoCliente(p)}
+            <h4 class="titulo-solicitacoes">Solicitações dos pet shops</h4>
+            ${propostas}
+            <div class="acoes"><button class="btn btn-borda rem" type="button" data-i="${i}">Cancelar pedido</button></div>
+          </div>
+        </details>
+      </article>`;
+    }).join("") || '<p class="sub">Você ainda não fez nenhum pedido. <a href="pedido.html"><u>Fazer um pedido</u></a></p>';
+    contarNovos();
+  }
+
+  ligarRemover(lista, "petnet_pedidos", desenhar);
+  lista.addEventListener("click", (e) => {
+    const b = e.target.closest(".acao");
+    if (!b) return;
+    const pedidos = ler("petnet_pedidos");
+    const p = pedidos.find((x) => x.id === b.dataset.pedido && x.dono === DONO);
+    const solicitacao = p && (p.solicitacoes || []).find((s) => s.id === b.dataset.solicitacao);
+    if (!p || !solicitacao) return;
+
+    if (b.dataset.a === "confirmar-solicitacao") {
+      if (solicitacao.status !== "aguardando_cliente") return;
+      const outraConfirmada = (p.solicitacoes || []).some((s) => s.id !== solicitacao.id && s.status === "confirmada");
+      if (outraConfirmada) {
+        alert("Este pedido já foi confirmado com outro pet shop.");
+        return;
+      }
+      solicitacao.status = "confirmada";
+      solicitacao.confirmadaEm = new Date().toISOString();
+      p.aceites = Array.isArray(p.aceites) ? p.aceites : [];
+      p.aceites.filter((a) => a.solicitacaoId === solicitacao.id).forEach((a) => {
+        a.confirmado = true;
+        a.confirmadoEm = solicitacao.confirmadaEm;
+      });
+      (p.solicitacoes || []).filter((s) => s.id !== solicitacao.id && s.status === "aguardando_cliente").forEach((s) => {
+        s.status = "nao_selecionada";
+      });
+      salvar("petnet_pedidos", pedidos);
+      alert("Atendimento confirmado! Agora o pet shop poderá acompanhar e concluir os serviços.");
+      desenhar();
+    } else if (b.dataset.a === "recusar-solicitacao") {
+      if (solicitacao.status !== "aguardando_cliente") return;
+      if (!confirm("Deseja recusar esta proposta do pet shop?")) return;
+      solicitacao.status = "recusada_cliente";
+      solicitacao.recusadaEm = new Date().toISOString();
+      salvar("petnet_pedidos", pedidos);
+      desenhar();
+    }
+  });
+
+  lista.addEventListener("submit", (e) => {
+    const form = e.target.closest(".form-avaliacao");
+    if (!form) return;
+    e.preventDefault();
+    const pedidoId = form.dataset.pedido;
+    const petshopId = form.dataset.shop;
+    const pedidos = ler("petnet_pedidos");
+    const pedido = pedidos.find((p) => p.id === pedidoId && p.dono === DONO);
+    const solicitacao = pedido && (pedido.solicitacoes || []).find((s) => s.petshop === petshopId && s.status === "confirmada");
+    if (!pedido || !solicitacao) return;
+    const registros = aceitesDaSolicitacao(pedido, solicitacao.id);
+    if (!registros.length || !registros.every((a) => a.concluido)) {
+      alert("A avaliação ficará disponível depois que todos os serviços forem concluídos.");
+      return;
+    }
+    const avaliacoes = ler("petnet_avaliacoes");
+    if (avaliacoes.some((a) => a.pedido === pedidoId && a.petshop === petshopId && a.dono === DONO)) {
+      alert("Você já avaliou este atendimento.");
+      return;
+    }
+    const nota = Number(form.elements.nota.value);
+    if (!Number.isInteger(nota) || nota < 1 || nota > 5) {
+      alert("Escolha uma nota de 1 a 5 estrelas.");
+      return;
+    }
+    const comentario = form.elements.comentario.value.trim();
+    avaliacoes.push({
+      id: novoId(), pedido: pedidoId, protocolo: pedido.protocolo,
+      petshop: petshopId, nomePetshop: solicitacao.nome || "Pet shop",
+      dono: DONO, nomeCliente: contaAtual().nome || usuario.nome || "Cliente PetNet",
+      nota, comentario, data: new Date().toISOString()
+    });
+    salvar("petnet_avaliacoes", avaliacoes);
+    alert("Obrigado pela avaliação!");
+    desenhar();
+  });
+  desenhar();
+}
+
+// ---------- Pedidos recebidos (pet shop) ----------
+if (pagina === "recebidos") {
+  const casas = doDono("petnet_petshops").map(({ x }) => x);
+  const sel = document.getElementById("qual");
+  const lista = document.getElementById("lista");
+  const filtrosArea = document.getElementById("filtros-recebidos");
+  if (!casas.length) {
+    document.getElementById("area").hidden = true;
+    document.getElementById("sem-petshop").hidden = false;
+  } else {
+    sel.innerHTML = casas.map((c) => `<option value="${esc(c.id)}">${esc(c.nome)}</option>`).join("");
+    const atual = () => casas.find((c) => c.id === sel.value);
+
+    filtrosArea.innerHTML = `<div class="filtro-principal"><label><input id="somente-compativeis" type="checkbox" checked> Mostrar apenas pedidos com <strong>todos os serviços oferecidos</strong> pelo pet shop</label></div>
+      <div class="filtro-linha"><strong>Filtrar pelos serviços que seu pet shop oferece</strong><div class="pills" id="filtro-tipos"></div><small class="dica">Ao selecionar mais de um, aparecem pedidos que contenham pelo menos um desses serviços.</small></div>
+      <div class="filtro-linha"><label for="filtro-status"><strong>Status</strong></label><select id="filtro-status"><option value="todos">Todos os status</option><option value="novos">Novos e compatíveis</option><option value="aguardando">Aguardando cliente</option><option value="confirmados">Confirmados pelo cliente</option><option value="incompativeis">Não oferecem todos os serviços</option><option value="encerrados">Propostas recusadas/não escolhidas</option></select></div>
+      <button class="btn btn-borda limpar" id="limpar-filtros-recebidos" type="button" hidden>Limpar filtros</button>`;
+
+    const somenteCompativeis = document.getElementById("somente-compativeis");
+    const filtroStatus = document.getElementById("filtro-status");
+    const limparFiltros = document.getElementById("limpar-filtros-recebidos");
+    const filtroTiposArea = document.getElementById("filtro-tipos");
+    const filtrosPorPetshop = new Map();
+    let petshopFiltroAtual = null;
+    const tiposSelecionados = () => [...filtroTiposArea.querySelectorAll("input:checked")].map((x) => x.value);
+    const statusDoPedidoParaShop = (p, c) => {
+      const s = solicitacaoDoPetShop(p, c.id);
+      if (s && s.status === "aguardando_cliente") return "aguardando";
+      if (s && s.status === "confirmada") return "confirmados";
+      if (s && ["recusada_cliente", "nao_selecionada"].includes(s.status)) return "encerrados";
+      if (aceitesDoPetShop(p, c.id).length) return "confirmados"; // histórico das versões anteriores
+      return petshopOfereceTodos(p, c) ? "novos" : "incompativeis";
+    };
+
+    function atualizarVisibilidadeLimpar() {
+      const ativo = !somenteCompativeis.checked || filtroStatus.value !== "todos" || tiposSelecionados().length > 0;
+      limparFiltros.hidden = !ativo;
+    }
+
+    function desenhar() {
+      const c = atual();
+      if (!c) return;
+      if (petshopFiltroAtual !== c.id) {
+        const selecionadosSalvos = new Set(filtrosPorPetshop.get(c.id) || []);
+        filtroTiposArea.innerHTML = (Array.isArray(c.tipos) ? c.tipos : []).filter((tipo) => TIPOS[tipo]).map((tipo) =>
+          `<label class="pill"><input type="checkbox" value="${esc(tipo)}"${selecionadosSalvos.has(tipo) ? " checked" : ""}><span>${esc(TIPOS[tipo])}</span></label>`
+        ).join("") || '<span class="dica">Nenhum tipo de serviço cadastrado para este pet shop.</span>';
+        petshopFiltroAtual = c.id;
+      }
+      const recusas = ler("petnet_recusas");
+      const pedidos = ler("petnet_pedidos").filter((p) =>
+        !recusas.some((r) => r.pedido === p.id && r.petshop === c.id)).reverse();
+      const tipos = tiposSelecionados();
+
+      const filtrados = pedidos.filter((p) => {
+        const compativel = petshopOfereceTodos(p, c);
+        if (somenteCompativeis.checked && !compativel) return false;
+        if (filtroStatus.value !== "todos" && statusDoPedidoParaShop(p, c) !== filtroStatus.value) return false;
+        if (tipos.length && !todosServicosPedido(p).some((item) => tipos.includes(item.servico))) return false;
+        return true;
+      });
+
+      lista.innerHTML = filtrados.map((p) => {
+        const compativel = petshopOfereceTodos(p, c);
+        const solicitacao = solicitacaoDoPetShop(p, c.id);
+        const aceitesAntigos = aceitesDoPetShop(p, c.id);
+        let estado = "Novo · compatível";
+        let classe = "laranja";
+        let dica = "Seu pet shop oferece todos os serviços deste pedido. Envie uma solicitação ao cliente para que ele confirme o atendimento em Meus pedidos.";
+        let botoes = "";
+
+        if (!compativel) {
+          estado = "Serviços incompatíveis";
+          classe = "";
+          dica = "Seu pet shop não oferece todos os serviços solicitados. Para evitar um atendimento incompleto, não é possível enviar proposta para este pedido.";
+          botoes = '<button class="btn btn-borda acao" type="button" data-a="recusar" data-id="' + esc(p.id) + '">Ocultar pedido</button>';
+        } else if (solicitacao && solicitacao.status === "aguardando_cliente") {
+          estado = "Aguardando cliente";
+          dica = "A solicitação foi enviada. O cliente precisa confirmar o atendimento na página Meus pedidos.";
+          botoes = '<button class="btn btn-borda acao" type="button" data-a="zap-pedido" data-id="' + esc(p.id) + '">Reenviar mensagem no WhatsApp</button>';
+        } else if (solicitacao && solicitacao.status === "confirmada") {
+          estado = "Confirmado pelo cliente";
+          classe = "verde";
+          dica = "O cliente confirmou! Acesse Meus serviços para acompanhar e concluir cada serviço individualmente.";
+          botoes = '<button class="btn btn-borda acao" type="button" data-a="zap" data-id="' + esc(p.id) + '">Abrir WhatsApp</button><a class="btn btn-ouro" href="meus-servicos.html">Ir para Meus serviços</a>';
+        } else if (solicitacao && solicitacao.status === "recusada_cliente") {
+          estado = "Proposta recusada";
+          dica = "O cliente recusou esta proposta.";
+        } else if (solicitacao && solicitacao.status === "nao_selecionada") {
+          estado = "Outra proposta escolhida";
+          dica = "O cliente confirmou a proposta de outro pet shop.";
+        } else if (aceitesAntigos.length) {
+          estado = "Confirmado (pedido antigo)";
+          classe = "verde";
+          dica = "Este pedido foi aceito em uma versão anterior do PetNet. Continue o atendimento em Meus serviços.";
+          botoes = '<a class="btn btn-ouro" href="meus-servicos.html">Ir para Meus serviços</a>';
+        } else {
+          botoes = '<button class="btn btn-ouro acao" type="button" data-a="solicitar" data-id="' + esc(p.id) + '">Enviar solicitação ao cliente pelo WhatsApp</button><button class="btn btn-borda acao" type="button" data-a="recusar" data-id="' + esc(p.id) + '">Ocultar pedido</button>';
+        }
+
+        return `<article class="card ped" data-pedido="${esc(p.id)}">
+          <div class="topo-item"><div><h3>Pedido ${esc(p.protocolo)}</h3><p>Cliente: ${esc(p.nome)}</p></div>
+            <span class="selo ${classe}">${estado}</span></div>
+          ${corpoPedidoRecebido(p, c)}
+          <p class="dica">${dica}</p>
+          <div class="acoes">${botoes}</div>
+        </article>`;
+      }).join("") || '<p class="sub">Nenhum pedido corresponde aos filtros selecionados.</p>';
+      atualizarVisibilidadeLimpar();
+      contarNovos();
+    }
+
+    sel.onchange = desenhar;
+    filtrosArea.addEventListener("change", (e) => {
+      const c = atual();
+      if (e.target.closest("#filtro-tipos") && c) filtrosPorPetshop.set(c.id, tiposSelecionados());
+      if (e.target === filtroStatus && filtroStatus.value === "incompativeis") {
+        somenteCompativeis.checked = false;
+      } else if (e.target === somenteCompativeis && somenteCompativeis.checked && filtroStatus.value === "incompativeis") {
+        filtroStatus.value = "todos";
+      }
+      if (e.target.matches("input, select")) desenhar();
+    });
+    limparFiltros.onclick = () => {
+      somenteCompativeis.checked = true;
+      filtroStatus.value = "todos";
+      const c = atual();
+      if (c) filtrosPorPetshop.set(c.id, []);
+      filtroTiposArea.querySelectorAll("input").forEach((i) => (i.checked = false));
+      desenhar();
+    };
+
+    lista.addEventListener("click", (e) => {
+      const b = e.target.closest(".acao");
+      if (!b) return;
+      const c = atual();
+      const pedidos = ler("petnet_pedidos");
+      const p = pedidos.find((x) => x.id === b.dataset.id);
+      if (!p || !c) return;
+
+      if (b.dataset.a === "recusar") {
+        const texto = petshopOfereceTodos(p, c) ? "Ocultar este pedido da lista deste pet shop?" : "Ocultar este pedido incompatível?";
+        if (!confirm(texto)) return;
+        const recusas = ler("petnet_recusas");
+        if (!recusas.some((r) => r.pedido === p.id && r.petshop === c.id)) recusas.push({ pedido: p.id, petshop: c.id });
+        salvar("petnet_recusas", recusas);
+      } else if (b.dataset.a === "zap-pedido") {
+        const sol = solicitacaoDoPetShop(p, c.id);
+        if (sol && sol.status === "aguardando_cliente") window.open(linkZapSolicitacao(p, c), "_blank", "noopener");
+        return;
+      } else if (b.dataset.a === "zap") {
+        window.open(linkZap(p, c, aceitesDoPetShop(p, c.id)), "_blank", "noopener");
+        return;
+      } else if (b.dataset.a === "solicitar") {
+        if (!petshopOfereceTodos(p, c)) {
+          alert("Seu pet shop precisa oferecer todos os serviços do pedido para enviar uma solicitação.");
+          return;
+        }
+        if (temPropostaDoPetShop(p, c.id)) {
+          alert("Este pet shop já enviou uma proposta para este pedido.");
+          return;
+        }
+        p.solicitacoes = Array.isArray(p.solicitacoes) ? p.solicitacoes : [];
+        p.aceites = Array.isArray(p.aceites) ? p.aceites : [];
+        const solicitacao = {
+          id: novoId(), petshop: c.id, nome: c.nome,
+          status: "aguardando_cliente", criadaEm: new Date().toISOString(),
+          servicos: todosServicosPedido(p)
+        };
+        p.solicitacoes.push(solicitacao);
+        solicitacao.servicos.forEach((item) => {
+          p.aceites.push({
+            solicitacaoId: solicitacao.id,
+            petshop: c.id, nome: c.nome,
+            petId: item.petId, petNome: item.petNome,
+            servico: item.servico,
+            confirmado: false, confirmadoEm: null,
+            concluido: false, concluidoEm: null
+          });
+        });
+        salvar("petnet_pedidos", pedidos);
+        window.open(linkZapSolicitacao(p, c), "_blank", "noopener");
+      }
+      desenhar();
+    });
+    desenhar();
+  }
+}
+
+// ---------- Meus serviços (pet shop: aceitos e concluídos) ----------
+if (pagina === "meusservicos") {
+  const casas = doDono("petnet_petshops").map(({ x }) => x);
+  const area = document.getElementById("lista");
+  const barra = document.getElementById("barra");
+  if (!casas.length) {
+    area.innerHTML = '<p class="sub">Esta área é para pet shops. <a href="cadastrar-petshop.html"><u>Cadastre o seu pet shop</u></a> para ver seus serviços.</p>';
+  } else {
+    const fechados = new Set(); // grupos que a pessoa recolheu (a seta)
+    const filtros = new Set();  // tipos de serviço marcados
+
+    const cartao = (p, c, registros) => `<article class="card ped">
+      <div class="topo-item"><div><h3>Pedido ${esc(p.protocolo)}</h3><p>Cliente: ${esc(p.nome)}</p></div></div>
+      ${linhaDataPedido(p)}
+      ${registros.map((a) => {
+        const pet = (p.itens || []).find((it) => it.petId === a.petId);
+        const nomePet = (pet && pet.nome) || a.petNome || "Pet";
+        return `<div class="servico-aceito-row">
+          <div class="servico-aceito-info">
+            <strong>${esc(nomePet)}</strong>
+            <span>${esc(TIPOS[a.servico] || a.servico)}</span>
+            ${pet && pet.medico ? `<small>🩺 ${esc(pet.medico)}</small>` : ""}
+            ${a.concluido ? `<small class="status-texto feito">Concluído${a.concluidoEm ? " em " + new Date(a.concluidoEm).toLocaleDateString("pt-BR") : ""}</small>` : '<small class="status-texto andamento">Aguardando conclusão</small>'}
+          </div>
+          <div class="servico-aceito-acoes">
+            ${a.concluido ? "" : `<button class="btn btn-ouro acao" type="button" data-a="concluir" data-id="${esc(p.id)}" data-shop="${esc(c.id)}" data-pet="${esc(a.petId)}" data-servico="${esc(a.servico)}">Marcar como concluído</button>`}
+            <button class="btn btn-borda acao" type="button" data-a="zap" data-id="${esc(p.id)}" data-shop="${esc(c.id)}" data-pet="${esc(a.petId)}" data-servico="${esc(a.servico)}">Abrir WhatsApp</button>
+          </div>
+        </div>`;
+      }).join("")}
+      ${p.obs ? `<p class="linha-pet">💬 ${esc(p.obs)}</p>` : ""}
+    </article>`;
+
+    // Agrupa vários serviços do mesmo pedido em um único cartão.
+    function agruparPorPedido(registros) {
+      const mapa = new Map();
+      registros.forEach(({ p, a }) => {
+        if (!mapa.has(p.id)) mapa.set(p.id, { p, aceites: [] });
+        mapa.get(p.id).aceites.push(a);
+      });
+      return [...mapa.values()].reverse();
+    }
+
+    // Grupo com seta: clicar no título esconde ou mostra os pedidos.
+    const grupo = (chave, titulo, itens, vazio, c) => `<details class="grupo-det" data-chave="${esc(chave)}"${fechados.has(chave) ? "" : " open"}>
+      <summary>${titulo} (${itens.length})</summary>
+      ${itens.map((x) => cartao(x.p, c, x.aceites)).join("") || `<p class="sub">${filtros.size ? "Nenhum serviço com esse filtro." : vazio}</p>`}</details>`;
+
+    function cartoesAguardandoCliente(c, pedidos) {
+      const pendentes = pedidos.flatMap((p) => (p.solicitacoes || [])
+        .filter((s) => s.petshop === c.id && s.status === "aguardando_cliente")
+        .map((s) => ({ p, s })));
+      return `<details class="grupo-det" data-chave="${esc(c.id)}-aguardando"${fechados.has(c.id + "-aguardando") ? "" : " open"}>
+        <summary>Solicitações enviadas · aguardando cliente (${pendentes.length})</summary>
+        ${pendentes.map(({ p, s }) => `<article class="card ped">
+          <div class="topo-item"><div><h3>Pedido ${esc(p.protocolo)}</h3><p>Cliente: ${esc(p.nome)}</p></div><span class="selo laranja">Aguardando confirmação</span></div>
+          ${linhaDataPedido(p)}
+          <div class="servicos-pedido">${s.servicos.map((item) => {
+            const pet = (p.itens || []).find((it) => it.petId === item.petId);
+            return `<span class="chip">${esc((pet && pet.nome) || item.petNome || "Pet")}: ${esc(TIPOS[item.servico] || item.servico)}</span>`;
+          }).join("")}</div>
+          <p class="dica">A proposta foi enviada. O cliente precisa confirmar em Meus pedidos antes de os serviços aparecerem como aceitos.</p>
+          <div class="acoes"><button class="btn btn-borda acao" type="button" data-a="zap-pedido" data-id="${esc(p.id)}" data-shop="${esc(c.id)}">Reenviar mensagem no WhatsApp</button></div>
+        </article>`).join("") || '<p class="sub">Nenhuma solicitação aguardando resposta.</p>'}
+      </details>`;
+    }
+
+    function desenhar() {
+      const pedidos = ler("petnet_pedidos");
+      area.innerHTML = casas.map((c) => {
+        const registros = pedidos.flatMap((p) => aceitesDoPetShop(p, c.id)
+          .filter((a) => !filtros.size || filtros.has(a.servico))
+          .map((a) => ({ p, a })));
+        const aceitos = agruparPorPedido(registros.filter(({ a }) => !a.concluido));
+        const concluidos = agruparPorPedido(registros.filter(({ a }) => a.concluido));
+        return `<h2>${esc(c.nome)}</h2>` + cartoesAguardandoCliente(c, pedidos) +
+          grupo(c.id + "-aceitos", "Aceitos", aceitos, "Nenhum serviço confirmado pelo cliente.", c) +
+          grupo(c.id + "-concluidos", "Concluídos", concluidos, "Nenhum serviço concluído ainda.", c);
+      }).join("");
+    }
+
+    // Barra de filtros: cada filtro afeta somente os serviços aceitos daquele tipo.
+    barra.innerHTML = `<strong>Filtrar por serviço</strong>
+      <div class="pills">${Object.entries(TIPOS).map(([k, v]) => `<label class="pill"><input type="checkbox" value="${k}"><span>${v}</span></label>`).join("")}</div>
+      <button class="btn btn-borda limpar" type="button" hidden>Limpar filtros</button>`;
+    const limpar = barra.querySelector(".limpar");
+    barra.addEventListener("change", (e) => {
+      const campo = e.target.closest("input");
+      if (!campo) return;
+      if (campo.checked) filtros.add(campo.value); else filtros.delete(campo.value);
+      limpar.hidden = !filtros.size;
+      desenhar();
+    });
+    limpar.onclick = () => {
+      filtros.clear();
+      barra.querySelectorAll("input").forEach((i) => (i.checked = false));
+      limpar.hidden = true;
+      desenhar();
+    };
+
+    // Lembra quais grupos estão recolhidos, mesmo depois de redesenhar.
+    area.addEventListener("toggle", (e) => {
+      const d = e.target;
+      if (!d.dataset || !d.dataset.chave) return;
+      if (d.open) fechados.delete(d.dataset.chave); else fechados.add(d.dataset.chave);
+    }, true);
+
+    area.addEventListener("click", (e) => {
+      const b = e.target.closest(".acao");
+      if (!b) return;
+      const pedidos = ler("petnet_pedidos");
+      const p = pedidos.find((x) => x.id === b.dataset.id);
+      const c = casas.find((x) => x.id === b.dataset.shop);
+      if (!p || !c) return;
+      if (b.dataset.a === "zap-pedido") {
+        window.open(linkZapSolicitacao(p, c), "_blank", "noopener");
+        return;
+      }
+      const aceite = (p.aceites || []).find((a) => a.petshop === c.id && a.petId === b.dataset.pet && a.servico === b.dataset.servico && a.confirmado !== false);
+      if (!aceite) return;
+
+      if (b.dataset.a === "zap") {
+        window.open(linkZap(p, c, [aceite]), "_blank", "noopener");
+        return;
+      }
+      if (!confirm(`Marcar ${aceite.petNome || "este pet"} · ${TIPOS[aceite.servico] || aceite.servico} como concluído?`)) return;
+      aceite.concluido = true;
+      aceite.concluidoEm = new Date().toISOString();
+      salvar("petnet_pedidos", pedidos);
+      desenhar();
+    });
+    desenhar();
+  }
+}
+
+// ---------- Perfil da conta ----------
+if (pagina === "perfil") {
+  const form = document.getElementById("form-perfil");
+  const msg = document.getElementById("mensagem");
+  const conta = contaAtual();
+  const nomeCampo = document.getElementById("perfil-nome");
+  const cpfCampo = document.getElementById("perfil-cpf");
+  const telefoneCampo = document.getElementById("perfil-tel");
+  const emailCampo = document.getElementById("perfil-email");
+  const senhaCampo = document.getElementById("perfil-senha");
+
+  nomeCampo.value = conta.nome || "";
+  cpfCampo.value = conta.cpf || "";
+  telefoneCampo.value = conta.telefone || "";
+  emailCampo.value = conta.email || "";
+  mascaraCpf(cpfCampo);
+  mascaraTel(telefoneCampo);
+
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    msg.className = "msg erro";
+
+    const nome = nomeCampo.value.trim().replace(/\s+/g, " ");
+    const cpf = cpfCampo.value.trim();
+    const telefone = telefoneCampo.value.trim();
+    const email = emailCampo.value.trim().toLowerCase();
+    const senha = senhaCampo.value;
+
+    if (nome.split(" ").length < 2) { msg.textContent = "Digite seu nome completo (nome e sobrenome)."; return; }
+    if (!cpfValido(cpf)) { msg.textContent = "CPF inválido. Confira os números."; return; }
+    if (telefone.replace(/\D/g, "").length < 10) { msg.textContent = "Digite um telefone com DDD."; return; }
+    if (!email) { msg.textContent = "Digite seu e-mail."; return; }
+    if (!senha || senha !== conta.senha) { msg.textContent = "Senha atual incorreta. As alterações não foram salvas."; return; }
+
+    const contas = ler("petnet_contas");
+    const cpfNumeros = cpf.replace(/\D/g, "");
+    const duplicada = contas.some((c) => {
+      const mesmoCadastro = (c.id || c.email) === DONO || c.email === conta.email;
+      return !mesmoCadastro && (String(c.cpf || "").replace(/\D/g, "") === cpfNumeros || String(c.email || "").toLowerCase() === email);
+    });
+    if (duplicada) { msg.textContent = "Já existe outra conta usando esse CPF ou e-mail."; return; }
+
+    const contaSalva = salvarContaAtual({
+      ...conta,
+      id: conta.id || DONO,
+      nome,
+      cpf,
+      telefone,
+      email
+    });
+    conta.nome = contaSalva.nome;
+    conta.cpf = contaSalva.cpf;
+    conta.telefone = contaSalva.telefone;
+    conta.email = contaSalva.email;
+    senhaCampo.value = "";
+
+    const nomeMenu = document.querySelector(".menu-nome");
+    if (nomeMenu) nomeMenu.textContent = nome;
+    const resumo = document.getElementById("resumo-perfil");
+    if (resumo) resumo.textContent = "Seus dados foram atualizados com sucesso.";
+    msg.className = "msg ok";
+    msg.textContent = "Perfil atualizado! Seus próximos pedidos usarão automaticamente o nome e o WhatsApp salvos aqui.";
+  };
+}
+
+// ---------- Meus pets ----------
+if (pagina === "pet") {
+  const lista = document.getElementById("lista");
+  const msg = document.getElementById("mensagem");
+  function desenhar() {
+    lista.innerHTML = doDono("petnet_pets").map(({ x: p, i }) => `<div class="card item">
+      <div class="foto">${p.especie === "Cachorro" ? "🐶" : p.especie === "Gato" ? "🐱" : "🐾"}</div>
+      <div class="info"><h3>${esc(p.nome)}</h3><p>${esc(p.especie)} · ${esc(p.raca)} · ${esc(p.peso)} kg</p><p>🩺 ${esc(p.medico || "Sem informações médicas")}</p></div>
+      <button class="btn btn-borda rem" type="button" data-i="${i}">Remover</button></div>`).join("")
+      || '<p class="sub">Você ainda não cadastrou nenhum pet.</p>';
+  }
+  ligarRemover(lista, "petnet_pets", desenhar);
+  document.getElementById("form-pet").onsubmit = (e) => {
+    e.preventDefault();
+    const pets = ler("petnet_pets");
+    pets.push({
+      id: novoId(), dono: DONO, nome: document.getElementById("pet-nome").value.trim(), peso: document.getElementById("pet-peso").value,
+      especie: document.getElementById("pet-especie").value, raca: document.getElementById("pet-raca").value.trim(),
+      medico: document.getElementById("pet-medico").value.trim(),
+    });
+    salvar("petnet_pets", pets);
+    e.target.reset();
+    msg.className = "msg ok";
+    msg.textContent = "Pet salvo!";
+    desenhar();
+  };
+  desenhar();
+}
+
+// ---------- Cadastrar pet shop (somente cadastro de novos estabelecimentos) ----------
+if (pagina === "petshop") {
+  const msg = document.getElementById("mensagem");
+  const cnpj = document.getElementById("ps-cnpj");
+  const tel = document.getElementById("ps-tel");
+  const tiposArea = document.getElementById("tipos");
+  const form = document.getElementById("form-petshop");
+
+  tiposArea.innerHTML = Object.entries(TIPOS).map(([k, v]) => `<label class="pet-op"><input type="checkbox" value="${k}"> ${v}</label>`).join("");
+  cnpj.oninput = () => {
+    cnpj.value = cnpj.value.replace(/\D/g, "").slice(0, 14).replace(/^(\d{2})(\d)/, "$1.$2").replace(/^(\d{2})\.(\d{3})(\d)/, "$1.$2.$3").replace(/\.(\d{3})(\d)/, ".$1/$2").replace(/(\d{4})(\d)/, "$1-$2");
+  };
+  mascaraTel(tel);
+
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    msg.className = "msg erro";
+    const nome = document.getElementById("ps-nome").value.trim();
+    const cnpjNumero = cnpj.value.replace(/\D/g, "");
+    const telefone = tel.value.trim();
+    const tipos = [...tiposArea.querySelectorAll("input:checked")].map((c) => c.value);
+
+    if (!nome) { msg.textContent = "Digite o nome do pet shop."; return; }
+    if (cnpjNumero.length !== 14) { msg.textContent = "O CNPJ precisa ter 14 números."; return; }
+    if (telefone.replace(/\D/g, "").length < 10) { msg.textContent = "Digite um telefone com DDD."; return; }
+    if (!tipos.length) { msg.textContent = "Marque pelo menos um tipo de serviço."; return; }
+
+    const casas = ler("petnet_petshops");
+    const duplicado = casas.some((c) => c.dono === DONO && String(c.cnpj || "").replace(/\D/g, "") === cnpjNumero);
+    if (duplicado) { msg.textContent = "Você já cadastrou um pet shop com este CNPJ."; return; }
+
+    casas.push({ id: "u" + novoId(), dono: DONO, nome, cnpj: cnpj.value, telefone, tipos });
+    salvar("petnet_petshops", casas);
+    form.reset();
+    msg.className = "msg ok";
+    msg.innerHTML = 'Pet shop cadastrado! Agora você pode gerenciá-lo em <a href="meus-petshops.html"><u>Meus petshops</u></a>.';
+  };
+}
+
+// ---------- Meus petshops (abrir, editar e excluir com senha) ----------
+if (pagina === "meuspetshops") {
+  const lista = document.getElementById("lista-petshops");
+  const aviso = document.getElementById("mensagem-petshops");
+
+  function temAtendimentoEmAberto(petshopId) {
+    return ler("petnet_pedidos").some((p) => {
+      const solicitacoes = Array.isArray(p.solicitacoes) ? p.solicitacoes : [];
+      const pendente = solicitacoes.some((s) => s.petshop === petshopId && s.status === "aguardando_cliente");
+      if (pendente) return true;
+
+      const confirmada = solicitacoes.filter((s) => s.petshop === petshopId && s.status === "confirmada");
+      const servicosPendentes = confirmada.some((s) => {
+        const registros = aceitesDaSolicitacao(p, s.id);
+        return registros.some((a) => !a.concluido);
+      });
+      if (servicosPendentes) return true;
+
+      // Protege atendimentos antigos, anteriores ao sistema de propostas,
+      // inclusive se o mesmo pedido também tiver propostas mais recentes.
+      return (Array.isArray(p.aceites) ? p.aceites : []).some((a) =>
+        a.petshop === petshopId && !a.solicitacaoId && a.confirmado !== false && !a.concluido
+      );
+    });
+  }
+
+  function tiposMarcados(tipos) {
+    const selecionados = new Set(Array.isArray(tipos) ? tipos : []);
+    return Object.entries(TIPOS).map(([chave, nome]) =>
+      `<label class="pet-op"><input type="checkbox" name="tipos" value="${chave}"${selecionados.has(chave) ? " checked" : ""}> ${nome}</label>`
+    ).join("");
+  }
+
+  function desenhar() {
+    const casas = doDono("petnet_petshops");
+    lista.innerHTML = casas.map(({ x: c }) => `
+      <article class="card petshop-gerenciar" data-petshop="${esc(c.id)}">
+        <div class="petshop-resumo">
+          <div class="foto">🐾</div>
+          <div class="info">
+            <h2>${esc(c.nome)}</h2>
+            <p>${(c.tipos || []).map((t) => esc(TIPOS[t] || t)).join(" · ")}</p>
+            <p>CNPJ ${esc(c.cnpj)} · 📞 ${esc(c.telefone)}</p>
+          </div>
+        </div>
+
+        <details class="petshop-detalhes">
+          <summary>Abrir informações e editar</summary>
+          <form class="form-editar-petshop" data-id="${esc(c.id)}">
+            <div class="petshop-grade">
+              <div><label>Nome do pet shop</label><input type="text" name="nome" value="${esc(c.nome)}" required></div>
+              <div><label>CNPJ</label><input type="text" name="cnpj" value="${esc(c.cnpj)}" inputmode="numeric" maxlength="18" required></div>
+              <div><label>Telefone / WhatsApp</label><input type="text" name="telefone" value="${esc(c.telefone)}" inputmode="tel" required></div>
+            </div>
+            <label>Tipos de serviço oferecidos</label>
+            <div class="opcoes">${tiposMarcados(c.tipos)}</div>
+            <div class="senha-petshop">
+              <label>Senha da sua conta para confirmar a edição</label>
+              <input type="password" name="senha" autocomplete="current-password" required>
+            </div>
+            <button class="btn btn-ouro" type="submit">Salvar alterações</button>
+            <p class="msg" data-feedback role="status"></p>
+          </form>
+        </details>
+
+        <details class="petshop-excluir">
+          <summary>Excluir este pet shop</summary>
+          <p class="dica">A exclusão remove o estabelecimento da sua conta. O histórico de pedidos e avaliações antigos não será apagado.</p>
+          <form class="form-excluir-petshop" data-id="${esc(c.id)}">
+            <label>Senha da sua conta para confirmar a exclusão</label>
+            <input type="password" name="senha" autocomplete="current-password" required>
+            <button class="btn btn-perigo" type="submit">Excluir pet shop definitivamente</button>
+            <p class="msg" data-feedback role="status"></p>
+          </form>
+        </details>
+      </article>
+    `).join("") || '<div class="card"><p class="sub">Você ainda não cadastrou pet shops. <a href="cadastrar-petshop.html"><u>Cadastrar um pet shop</u></a>.</p></div>';
+  }
+
+  lista.addEventListener("input", (e) => {
+    const campo = e.target.closest('input[name="cnpj"]');
+    if (!campo) return;
+    campo.value = campo.value.replace(/\D/g, "").slice(0, 14)
+      .replace(/^(\d{2})(\d)/, "$1.$2")
+      .replace(/^(\d{2})\.(\d{3})(\d)/, "$1.$2.$3")
+      .replace(/\.(\d{3})(\d)/, ".$1/$2")
+      .replace(/(\d{4})(\d)/, "$1-$2");
+  });
+  lista.addEventListener("input", (e) => {
+    const campo = e.target.closest('input[name="telefone"]');
+    if (campo) campo.value = campo.value.replace(/\D/g, "").slice(0, 11)
+      .replace(/^(\d{2})(\d)/, "($1) $2")
+      .replace(/(\d{4,5})(\d{4})$/, "$1-$2");
+  });
+
+  lista.addEventListener("submit", (e) => {
+    const formEditar = e.target.closest(".form-editar-petshop");
+    const formExcluir = e.target.closest(".form-excluir-petshop");
+    if (!formEditar && !formExcluir) return;
+    e.preventDefault();
+
+    const id = (formEditar || formExcluir).dataset.id;
+    const senha = (formEditar || formExcluir).elements.senha.value;
+    const conta = contaAtual();
+    const feedback = (formEditar || formExcluir).querySelector("[data-feedback]");
+    feedback.className = "msg erro";
+
+    if (!conta.senha || senha !== conta.senha) {
+      feedback.textContent = "Senha incorreta. Nenhuma alteração foi feita.";
+      (formEditar || formExcluir).elements.senha.value = "";
+      return;
+    }
+
+    const casas = ler("petnet_petshops");
+    const indice = casas.findIndex((c) => c.id === id && c.dono === DONO);
+    if (indice < 0) {
+      feedback.textContent = "Este pet shop não foi encontrado na sua conta. Atualize a página.";
+      return;
+    }
+
+    if (formEditar) {
+      const nome = formEditar.elements.nome.value.trim();
+      const cnpj = formEditar.elements.cnpj.value.trim();
+      const cnpjNumero = cnpj.replace(/\D/g, "");
+      const telefone = formEditar.elements.telefone.value.trim();
+      const tipos = [...formEditar.querySelectorAll('input[name="tipos"]:checked')].map((x) => x.value);
+      if (!nome) { feedback.textContent = "Digite o nome do pet shop."; return; }
+      if (cnpjNumero.length !== 14) { feedback.textContent = "O CNPJ precisa ter 14 números."; return; }
+      if (telefone.replace(/\D/g, "").length < 10) { feedback.textContent = "Digite um telefone com DDD."; return; }
+      if (!tipos.length) { feedback.textContent = "Marque pelo menos um tipo de serviço."; return; }
+      const duplicado = casas.some((c, i) => i !== indice && c.dono === DONO && String(c.cnpj || "").replace(/\D/g, "") === cnpjNumero);
+      if (duplicado) { feedback.textContent = "Outro pet shop da sua conta já usa este CNPJ."; return; }
+
+      casas[indice] = { ...casas[indice], nome, cnpj, telefone, tipos };
+      salvar("petnet_petshops", casas);
+      aviso.className = "msg ok";
+      aviso.textContent = `As informações de ${nome} foram atualizadas.`;
+      desenhar();
+      return;
+    }
+
+    if (temAtendimentoEmAberto(id)) {
+      feedback.textContent = "Não é possível excluir ainda: existe proposta aguardando o cliente ou serviço confirmado que não foi concluído. Resolva os atendimentos primeiro.";
+      (formExcluir || formEditar).elements.senha.value = "";
+      return;
+    }
+    if (!confirm("Tem certeza de que deseja excluir este pet shop? O histórico de pedidos e avaliações será preservado, mas o estabelecimento deixará de aparecer na sua conta.")) return;
+
+    casas.splice(indice, 1);
+    salvar("petnet_petshops", casas);
+    aviso.className = "msg ok";
+    aviso.textContent = "Pet shop excluído da sua conta. O histórico foi preservado.";
+    desenhar();
+  });
+
+  desenhar();
+}

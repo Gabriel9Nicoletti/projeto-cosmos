@@ -45,7 +45,7 @@ h2{font-size:1.4rem;margin:36px 0 16px}
 .abas button{flex:1;padding:10px;border-radius:10px;border:1px solid #7861ff88;background:none;color:var(--gelo);font:600 .9rem 'Poppins',sans-serif;cursor:pointer}
 .abas button.ativa{background:var(--violeta)}
 label{display:block;font-size:.85rem;margin:14px 0 6px}
-input[type=text],input[type=password]{width:100%;padding:12px 14px;border-radius:10px;border:1px solid #7861ff88;background:#0A0F2D;color:var(--gelo);font:1rem 'Poppins',sans-serif}
+input[type=text],input[type=password],input[type=email]{width:100%;padding:12px 14px;border-radius:10px;border:1px solid #7861ff88;background:#0A0F2D;color:var(--gelo);font:1rem 'Poppins',sans-serif}
 form .btn{width:100%;margin-top:20px}
 .msg{margin-top:14px;font-size:.88rem;min-height:1.3em}
 .msg.erro{color:#ff8fa3}.msg.ok{color:#8ff0b5}
@@ -105,6 +105,29 @@ textarea{resize:vertical}
 .selo.laranja{background:#b8730a}
 #qual{max-width:340px}
 
+/* Aceite e acompanhamento individuais por pet e por serviço */
+.servicos-pedido{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.servico-opcao{display:inline-flex;align-items:center;gap:7px;margin:0;padding:5px 11px;border:1px solid #7861ff99;border-radius:99px;background:#ffffff08;cursor:pointer;font-size:.78rem}
+.servico-opcao input{accent-color:var(--violeta);width:16px;height:16px;margin:0}
+.servico-opcao input:checked + span{color:var(--ouro);font-weight:600}
+.chip.aceito{background:#0f7a4a;border-color:#0f7a4a}
+.chip.concluido{background:#155d78;border-color:#155d78}
+.chip.indisponivel{opacity:.55;border-style:dashed}
+.lista-status-servicos{display:grid;gap:8px;margin-top:8px}
+.status-servico{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.aceites-cliente{display:flex;flex-wrap:wrap;gap:6px}
+.status-texto{font-size:.76rem;opacity:.9}
+.status-texto.pendente{color:#ffd47b}
+.status-texto.andamento{color:#a9c7ff}
+.status-texto.feito{color:#8ff0b5}
+.servico-aceito-row{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-top:12px;padding:14px;border:1px solid #7861ff55;border-radius:12px;background:#ffffff08}
+.servico-aceito-info{display:grid;gap:3px}
+.servico-aceito-info>span{font-size:.86rem;color:var(--ouro)}
+.servico-aceito-info small{font-size:.75rem;opacity:.8}
+.servico-aceito-acoes{display:flex;flex-wrap:wrap;gap:8px}
+.servico-aceito-acoes .btn{padding:8px 12px;font-size:.78rem}
+@media(max-width:650px){.servico-aceito-row{align-items:flex-start;flex-direction:column}.servico-aceito-acoes{width:100%}.servico-aceito-acoes .btn{flex:1}}
+
 /* ===== Etapa 4: cabeçalho com perfil e bolinha de pedidos ===== */
 .acoes-topo{display:flex;align-items:center;gap:12px}
 .bolinha{position:relative;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:#ffffff0d;border:2px solid var(--violeta);color:var(--gelo);cursor:pointer;padding:0}
@@ -115,7 +138,7 @@ textarea{resize:vertical}
 .menu-perfil{position:absolute;right:0;top:calc(100% + 10px);min-width:200px;background:var(--azul2);border:1px solid #7861ff88;border-radius:14px;padding:8px;z-index:20;box-shadow:0 12px 30px #0008}
 .menu-nome{padding:8px 12px;font-size:.8rem;opacity:.7;border-bottom:1px solid #ffffff1a;margin-bottom:6px}
 .menu-perfil a,.menu-perfil button{display:block;width:100%;text-align:left;padding:10px 12px;border-radius:8px;background:none;border:0;color:var(--gelo);font:.9rem 'Poppins',sans-serif;cursor:pointer}
-.menu-perfil a:hover,.menu-perfil button:hover{background:#7861ff55}
+.menu-perfil a:hover,.menu-perfil button:hover,.menu-perfil a.ativo{background:#7861ff55;color:var(--ouro)}
 .menu-perfil .sair{color:#ff8fa3}
 
 /* ===== Etapa 5: Meus serviços ===== */
@@ -135,3 +158,60 @@ textarea{resize:vertical}
 .grupo-det summary::-webkit-details-marker{display:none}
 .grupo-det summary::before{content:"";width:9px;height:9px;border-right:2px solid var(--ouro);border-bottom:2px solid var(--ouro);transform:rotate(-45deg);transition:transform .2s}
 .grupo-det[open] summary::before{transform:rotate(45deg)}
+
+
+/* ===== Perfil da conta ===== */
+.pagina-perfil{max-width:850px}
+.perfil-form{margin-top:24px}
+.perfil-grade{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px}
+.perfil-grade>div{min-width:0}
+.confirmacao-perfil{margin-top:24px;padding-top:18px;border-top:1px solid #ffffff1a}
+.confirmacao-perfil h2{margin:0}
+.confirmacao-perfil .dica{margin:8px 0 12px}
+.contato-perfil{padding:12px 14px;border:1px solid #7861ff66;border-radius:12px;background:#ffffff08;line-height:1.7}
+.contato-perfil a{color:var(--ouro);font-weight:600}
+@media(max-width:650px){.perfil-grade{grid-template-columns:1fr}}
+
+/* ===== Etapa 7: propostas confirmadas pelo cliente e avaliações ===== */
+.filtros-recebidos{display:grid;gap:12px;margin:22px 0 16px;padding:16px;border:1px solid #7861ff55;border-radius:14px;background:#ffffff08}
+.filtro-principal label{display:flex;align-items:center;gap:10px;margin:0;cursor:pointer}
+.filtro-principal input{width:18px;height:18px;accent-color:var(--violeta);flex:none}
+.filtro-linha{display:grid;gap:8px}
+.filtro-linha>label{margin:0}
+.filtros-recebidos #filtro-status{max-width:360px}
+.pedido-card{padding:0;overflow:hidden}
+.pedido-detalhes>summary{display:flex;align-items:center;gap:12px;justify-content:space-between;cursor:pointer;list-style:none;padding:20px 24px}
+.pedido-detalhes>summary::-webkit-details-marker{display:none}
+.pedido-detalhes>summary>span:first-child{display:grid;gap:4px;flex:1}
+.pedido-detalhes>summary small{font-size:.76rem;opacity:.7;font-weight:400}
+.seta-detalhes{width:10px;height:10px;border-right:2px solid var(--ouro);border-bottom:2px solid var(--ouro);transform:rotate(45deg);transition:transform .2s;flex:none}
+.pedido-detalhes[open]>summary .seta-detalhes{transform:rotate(225deg)}
+.pedido-conteudo{padding:0 24px 22px;border-top:1px solid #ffffff1a}
+.titulo-solicitacoes{margin:22px 0 10px;font-size:1rem;color:var(--ouro)}
+.solicitacao-cliente{margin:12px 0;padding:16px;border:1px solid #7861ff66;border-radius:13px;background:#ffffff08}
+.solicitacao-cliente>p{margin:8px 0;font-size:.84rem}
+.solicitacao-cliente .acoes{margin-top:12px}
+.chip.aguardando{border-color:#b8730a;color:#ffd47b}
+.painel-avaliacao{margin-top:16px;padding-top:14px;border-top:1px solid #ffffff1a}
+.painel-avaliacao h4{font-size:.9rem;margin-bottom:8px}
+.media-avaliacao{color:var(--ouro);font-weight:600;margin:4px 0 10px!important}
+.avaliacoes-lista{margin:10px 0;border:1px solid #7861ff55;border-radius:10px;padding:10px}
+.avaliacoes-lista summary{cursor:pointer;font-size:.82rem;color:#d8d0ff}
+.avaliacao-item{padding:10px 0;border-bottom:1px solid #ffffff18}
+.avaliacao-item:last-child{border-bottom:0}
+.avaliacao-item strong,.minha-avaliacao strong{color:var(--ouro);font-size:.82rem}
+.avaliacao-item p,.minha-avaliacao p{margin:4px 0;font-size:.82rem}
+.avaliacao-item small{font-size:.7rem;opacity:.65}
+.form-avaliacao{margin-top:12px;display:grid;gap:5px}
+.form-avaliacao>strong{font-size:.9rem}
+.form-avaliacao label{margin:7px 0 0}
+.form-avaliacao select,.form-avaliacao textarea{max-width:100%}
+.form-avaliacao .btn{justify-self:start;margin-top:8px}
+.minha-avaliacao{margin-top:12px;padding:12px;border-radius:10px;background:#0f7a4a22;border:1px solid #0f7a4a66}
+@media(max-width:650px){
+ .pedido-detalhes>summary{padding:16px;flex-wrap:wrap}
+ .pedido-conteudo{padding:0 16px 16px}
+ .pedido-detalhes>summary .selo{order:3}
+ .seta-detalhes{margin-left:auto}
+ .filtro-principal label{align-items:flex-start}
+}
