@@ -9,40 +9,65 @@
 </head>
 <body data-pagina="login">
  <div class="login">
-  <section>
+  <section class="login-lado">
    <div class="mascote"><img src="img/mascote.png" alt="Mascote da PetNet: cachorro astronauta"></div>
    <h1>Todos os cuidados, <em>em uma só órbita.</em></h1>
-   <p class="sub">Entre para agendar banho, consulta, hospedagem e muito mais para o seu pet.</p>
+   <p class="sub">Monte um pedido para os seus pets e receba propostas dos pet shops pelo WhatsApp.</p>
+   <ul class="destaques">
+    <li>Um pedido com vários pets e serviços</li>
+    <li>Propostas de pet shops que atendem tudo</li>
+    <li>Você confirma e avalia no final</li>
+   </ul>
   </section>
 
-  <section class="card">
-   <div class="abas">
-    <button id="aba-entrar" class="ativa" type="button">Entrar</button>
-    <button id="aba-criar" type="button">Criar conta</button>
+  <section class="card login-card">
+   <div class="login-topo">
+    <h2 id="login-titulo">Bem-vindo de volta</h2>
+    <p id="login-sub">Entre para acompanhar seus pedidos.</p>
    </div>
 
-   <form id="form-login">
-    <label for="usuario">Usuário, e-mail ou CPF</label>
-    <input type="text" id="usuario" autocomplete="username" required>
-    <label for="senha">Senha</label>
-    <input type="password" id="senha" autocomplete="current-password" required>
-    <button class="btn btn-ouro" type="submit">Entrar</button>
-    <p class="dica">Login de teste: cosmos / 12312344</p>
-   </form>
+   <div class="abas" role="tablist">
+    <span class="abas-indicador" aria-hidden="true"></span>
+    <button id="aba-entrar" class="ativa" type="button" role="tab" aria-selected="true">Entrar</button>
+    <button id="aba-criar" type="button" role="tab" aria-selected="false">Criar conta</button>
+   </div>
 
-   <form id="form-criar" hidden>
-    <label for="c-nome">Nome completo</label>
-    <input type="text" id="c-nome" autocomplete="name" required>
-    <label for="c-cpf">CPF</label>
-    <input type="text" id="c-cpf" inputmode="numeric" placeholder="000.000.000-00" required>
-    <label for="c-tel">Telefone / WhatsApp</label>
-    <input type="text" id="c-tel" inputmode="tel" autocomplete="tel" placeholder="(11) 91234-5678" required>
-    <label for="c-email">E-mail</label>
-    <input type="email" id="c-email" autocomplete="email" required>
-    <label for="c-senha">Senha (mínimo 6 caracteres)</label>
-    <input type="password" id="c-senha" autocomplete="new-password" minlength="6" required>
-    <button class="btn btn-ouro" type="submit">Criar conta</button>
-   </form>
+   <div class="forms" id="forms">
+    <form id="form-login">
+     <label for="usuario">Nome completo, e-mail ou CPF</label>
+     <input type="text" id="usuario" autocomplete="username" required>
+     <label for="senha">Senha</label>
+     <div class="campo-senha">
+      <input type="password" id="senha" autocomplete="current-password" required>
+      <button class="ver-senha" type="button" aria-label="Mostrar senha">Mostrar</button>
+     </div>
+     <button class="btn btn-ouro" type="submit">Entrar</button>
+     <button class="dica-teste" id="usar-teste" type="button">Conta de teste: <strong>cosmos</strong> · 12312344 <span>preencher</span></button>
+    </form>
+
+    <form id="form-criar" hidden>
+     <label for="c-nome">Nome completo</label>
+     <input type="text" id="c-nome" autocomplete="name" required>
+     <div class="duas-colunas">
+      <div>
+       <label for="c-cpf">CPF</label>
+       <input type="text" id="c-cpf" inputmode="numeric" placeholder="000.000.000-00" required>
+      </div>
+      <div>
+       <label for="c-tel">Telefone / WhatsApp</label>
+       <input type="text" id="c-tel" inputmode="tel" autocomplete="tel" placeholder="(11) 91234-5678" required>
+      </div>
+     </div>
+     <label for="c-email">E-mail</label>
+     <input type="email" id="c-email" autocomplete="email" required>
+     <label for="c-senha">Senha (mínimo 6 caracteres)</label>
+     <div class="campo-senha">
+      <input type="password" id="c-senha" autocomplete="new-password" minlength="6" required>
+      <button class="ver-senha" type="button" aria-label="Mostrar senha">Mostrar</button>
+     </div>
+     <button class="btn btn-ouro" type="submit">Criar conta</button>
+    </form>
+   </div>
 
    <p class="msg" id="mensagem" role="status"></p>
   </section>

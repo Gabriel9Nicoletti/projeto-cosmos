@@ -263,6 +263,9 @@ function linkZapSolicitacao(p, c) {
   return "https://wa.me/" + telefoneComPais + "?text=" + encodeURIComponent(texto);
 }
 
+// Compara textos sem se importar com maiúsculas, acentos ou espaços repetidos (usado no login pelo nome)
+const normalizar = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+
 // Máscara de telefone: formata enquanto a pessoa digita
 function mascaraTel(campo) {
   campo.oninput = () => {
@@ -441,14 +444,15 @@ const topo = document.getElementById("topo");
 if (topo) {
   const l = (arq, txt, p) => `<a href="${arq}"${pagina === p ? ' class="ativo"' : ""}>${txt}</a>`;
   topo.innerHTML = `<a class="logo" href="home.html"><span class="avatar"><img src="img/mascote.png" alt=""></span><span>Pet<b>Net</b></span></a>
-   <nav>${l("pedido.html", "Novo pedido", "pedido")}${l("cadastrar-pet.html", "Meus pets", "pet")}${l("cadastrar-petshop.html", "Cadastrar pet shop", "petshop")}<a href="#">Contato</a></nav>
+   <nav>${l("pedido.html", "Novo pedido", "pedido")}${l("cadastrar-pet.html", "Cadastrar pet", "pet")}${l("cadastrar-petshop.html", "Cadastrar pet shop", "petshop")}${l("contato.html", "Contato", "contato")}</nav>
    <div class="acoes-topo">
     <a class="bolinha${pagina === "recebidos" ? " ativo" : ""}" href="pedidos-recebidos.html" title="Pedidos recebidos" aria-label="Pedidos recebidos">${ICONE_CAIXA}<span class="contador" id="novos" hidden></span></a>
     <div class="perfil">
-     <button class="bolinha${pagina === "perfil" || pagina === "meus" || pagina === "meusservicos" || pagina === "meuspetshops" ? " ativo" : ""}" id="btn-perfil" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Perfil">${ICONE_PERFIL}</button>
-     <div class="menu-perfil" id="menu-perfil" role="menu" hidden>
+     <button class="bolinha${pagina === "perfil" || pagina === "meus" || pagina === "meuspets" || pagina === "meusservicos" || pagina === "meuspetshops" ? " ativo" : ""}" id="btn-perfil" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Perfil">${ICONE_PERFIL}</button>
+     <div class="menu-perfil" id="menu-perfil" role="menu">
       <p class="menu-nome">${esc(contaAtual().nome || usuario.nome || USUARIO)}</p>
       <a href="perfil.html" role="menuitem"${pagina === "perfil" ? ' class="ativo"' : ""}>Perfil</a>
+      <a href="meus-pets.html" role="menuitem"${pagina === "meuspets" ? ' class="ativo"' : ""}>Meus pets</a>
       <a href="meus-petshops.html" role="menuitem"${pagina === "meuspetshops" ? ' class="ativo"' : ""}>Meus petshops</a>
       <a href="meus-pedidos.html" role="menuitem">Meus pedidos</a>
       <a href="meus-servicos.html" role="menuitem">Meus serviços</a>
@@ -461,11 +465,11 @@ if (topo) {
   // abre e fecha o menu do perfil
   const btn = document.getElementById("btn-perfil");
   const menu = document.getElementById("menu-perfil");
-  const fechar = () => { menu.hidden = true; btn.setAttribute("aria-expanded", "false"); };
+  const fechar = () => { menu.classList.remove("aberto"); btn.setAttribute("aria-expanded", "false"); };
   btn.onclick = (e) => {
     e.stopPropagation();
-    const abrir = menu.hidden;
-    menu.hidden = !abrir;
+    const abrir = !menu.classList.contains("aberto");
+    menu.classList.toggle("aberto", abrir);
     btn.setAttribute("aria-expanded", String(abrir));
   };
   document.addEventListener("click", (e) => { if (!menu.contains(e.target)) fechar(); });
@@ -473,6 +477,30 @@ if (topo) {
 }
 document.querySelectorAll(".sair").forEach((b) => {
   b.onclick = () => { sessionStorage.removeItem("petnet_logado"); location.href = "index.html"; };
+});
+
+// ---------- Blocos que abrem e fecham (<details>) com animação suave ----------
+// Vale para todos os blocos com seta do site. Quem prefere menos movimento no sistema não vê a animação.
+const semMovimento = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const animandoDetails = new WeakSet();
+document.addEventListener("click", (e) => {
+  const resumo = e.target.closest("details > summary");
+  if (!resumo || semMovimento || !resumo.parentElement.animate) return;
+  e.preventDefault();
+  const det = resumo.parentElement;
+  if (animandoDetails.has(det)) return; // ignora cliques durante a animação
+  const abrir = !det.open;
+  // mede a altura do bloco aberto e do fechado para deslizar entre as duas
+  const medir = (aberto) => { const era = det.open; det.open = aberto; const h = det.offsetHeight; det.open = era; return h; };
+  const de = det.offsetHeight;
+  const ate = medir(abrir);
+  animandoDetails.add(det);
+  det.style.overflow = "hidden";
+  if (abrir) det.open = true;
+  const fim = () => { det.open = abrir; det.style.overflow = ""; animandoDetails.delete(det); };
+  const anim = det.animate({ height: [de + "px", ate + "px"] }, { duration: 320, easing: "cubic-bezier(.2,.8,.2,1)" });
+  anim.onfinish = fim;
+  anim.oncancel = fim;
 });
 
 // ---------- Login e criar conta ----------
@@ -485,15 +513,74 @@ if (pagina === "login") {
   mascaraCpf(document.getElementById("c-cpf"));
   mascaraTel(document.getElementById("c-tel"));
 
-  function mostrar(criar) {
-    formLogin.hidden = criar;
-    formCriar.hidden = !criar;
+  const forms = document.getElementById("forms");
+  const abas = document.querySelector(".abas");
+  const tituloLogin = document.getElementById("login-titulo");
+  const subLogin = document.getElementById("login-sub");
+  const TEXTOS = { entrar: ["Bem-vindo de volta", "Entre para acompanhar seus pedidos."], criar: ["Crie sua conta", "Leva menos de um minuto."] };
+  let animando = false;
+  let pendente = null; // se a pessoa clicar de novo no meio da troca, lembramos o último pedido
+
+  // Parte que muda na hora: a faixa amarela desliza e os textos do topo trocam
+  function pintarAbas(criar) {
     abaEntrar.classList.toggle("ativa", !criar);
     abaCriar.classList.toggle("ativa", criar);
+    abaEntrar.setAttribute("aria-selected", String(!criar));
+    abaCriar.setAttribute("aria-selected", String(criar));
+    abas.classList.toggle("na-direita", criar);
+    const [titulo, sub] = TEXTOS[criar ? "criar" : "entrar"];
+    tituloLogin.textContent = titulo;
+    subLogin.textContent = sub;
+    [tituloLogin, subLogin].forEach((el) => { el.classList.remove("troca"); void el.offsetWidth; el.classList.add("troca"); });
+  }
+
+  // Troca de formulário: o atual sai deslizando, a altura do cartão se ajusta e o novo entra
+  function mostrar(criar) {
+    if (animando) { pendente = criar; return; }
+    const entra = criar ? formCriar : formLogin;
+    const sai = criar ? formLogin : formCriar;
     msg.textContent = "";
+    pintarAbas(criar);
+    if (!entra.hidden) return;
+    if (semMovimento || !forms.animate) { sai.hidden = true; entra.hidden = false; return; }
+    animando = true;
+    const dir = criar ? 1 : -1;
+    const alturaAntes = forms.offsetHeight;
+    forms.style.overflow = "hidden";
+    const saida = sai.animate({ opacity: [1, 0], transform: ["none", `translateX(${-12 * dir}px)`] }, { duration: 130, easing: "ease-in", fill: "forwards" });
+    saida.onfinish = () => {
+      sai.hidden = true;
+      saida.cancel();
+      entra.hidden = false;
+      const alturaDepois = forms.offsetHeight;
+      forms.animate({ height: [alturaAntes + "px", alturaDepois + "px"] }, { duration: 320, easing: "cubic-bezier(.2,.8,.2,1)" });
+      const chegada = entra.animate({ opacity: [0, 1], transform: [`translateX(${12 * dir}px)`, "none"] }, { duration: 300, easing: "cubic-bezier(.2,.8,.2,1)" });
+      chegada.onfinish = () => {
+        forms.style.overflow = "";
+        animando = false;
+        if (pendente !== null) { const outro = pendente; pendente = null; if (outro !== criar) mostrar(outro); }
+      };
+    };
   }
   abaEntrar.onclick = () => mostrar(false);
   abaCriar.onclick = () => mostrar(true);
+
+  // "Mostrar / Ocultar" senha
+  document.querySelectorAll(".ver-senha").forEach((b) => {
+    b.onclick = () => {
+      const campo = b.previousElementSibling;
+      const revelar = campo.type === "password";
+      campo.type = revelar ? "text" : "password";
+      b.textContent = revelar ? "Ocultar" : "Mostrar";
+      b.setAttribute("aria-label", revelar ? "Ocultar senha" : "Mostrar senha");
+    };
+  });
+  // Atalho para preencher a conta de teste
+  document.getElementById("usar-teste").onclick = () => {
+    document.getElementById("usuario").value = USUARIO;
+    document.getElementById("senha").value = SENHA;
+    document.getElementById("senha").focus();
+  };
 
   // guarda quem entrou e vai para a Home
   function entrar(u) {
@@ -511,7 +598,8 @@ if (pagina === "login") {
     try { teste = JSON.parse(localStorage.getItem("petnet_conta_teste")) || null; } catch (e) { teste = null; }
     const testeTemEsseLogin = id.toLowerCase() === USUARIO || (teste && (
       (teste.email && String(teste.email).toLowerCase() === id.toLowerCase()) ||
-      (soNumeros && String(teste.cpf || "").replace(/\D/g, "") === soNumeros)
+      (soNumeros && String(teste.cpf || "").replace(/\D/g, "") === soNumeros) ||
+      (teste.nome && normalizar(teste.nome) === normalizar(id))
     ));
     if (testeTemEsseLogin) {
       const senhaTeste = teste ? teste.senha : SENHA;
@@ -522,7 +610,18 @@ if (pagina === "login") {
       }
     }
     // 2) conta criada no site: entra com e-mail ou CPF
-    const conta = ler("petnet_contas").find((c) => (String(c.email || "").toLowerCase() === id.toLowerCase() || (soNumeros && String(c.cpf || "").replace(/\D/g, "") === soNumeros)) && c.senha === senha);
+    const contas = ler("petnet_contas");
+    let conta = contas.find((c) => (String(c.email || "").toLowerCase() === id.toLowerCase() || (soNumeros && String(c.cpf || "").replace(/\D/g, "") === soNumeros)) && c.senha === senha);
+    // 3) ou com o nome completo. Se duas contas tiverem o mesmo nome, a senha escolhe a certa.
+    if (!conta && normalizar(id)) {
+      const mesmoNome = contas.filter((c) => normalizar(c.nome) === normalizar(id) && c.senha === senha);
+      if (mesmoNome.length > 1) {
+        msg.className = "msg erro";
+        msg.textContent = "Mais de uma conta tem esse nome e essa senha. Entre com o e-mail ou o CPF.";
+        return;
+      }
+      conta = mesmoNome[0];
+    }
     if (conta) return entrar({ id: conta.id || conta.email, nome: conta.nome, cpf: conta.cpf, telefone: conta.telefone, email: conta.email });
     msg.className = "msg erro";
     msg.textContent = "Dados incorretos. Confira e tente de novo.";
@@ -1317,32 +1416,50 @@ if (pagina === "perfil") {
   };
 }
 
-// ---------- Meus pets ----------
+// ---------- Cadastro de pet (somente formulário) ----------
 if (pagina === "pet") {
-  const lista = document.getElementById("lista");
+  const form = document.getElementById("form-pet");
   const msg = document.getElementById("mensagem");
-  function desenhar() {
-    lista.innerHTML = doDono("petnet_pets").map(({ x: p, i }) => `<div class="card item">
-      <div class="foto">${p.especie === "Cachorro" ? "🐶" : p.especie === "Gato" ? "🐱" : "🐾"}</div>
-      <div class="info"><h3>${esc(p.nome)}</h3><p>${esc(p.especie)} · ${esc(p.raca)} · ${esc(p.peso)} kg</p><p>🩺 ${esc(p.medico || "Sem informações médicas")}</p></div>
-      <button class="btn btn-borda rem" type="button" data-i="${i}">Remover</button></div>`).join("")
-      || '<p class="sub">Você ainda não cadastrou nenhum pet.</p>';
-  }
-  ligarRemover(lista, "petnet_pets", desenhar, "Remover este pet? Os pedidos já enviados continuam com os dados dele.");
-  document.getElementById("form-pet").onsubmit = (e) => {
+
+  form.onsubmit = (e) => {
     e.preventDefault();
     const pets = ler("petnet_pets");
     pets.push({
-      id: novoId(), dono: DONO, nome: document.getElementById("pet-nome").value.trim(), peso: document.getElementById("pet-peso").value,
-      especie: (document.querySelector('input[name="especie"]:checked') || {}).value || "Outro", raca: document.getElementById("pet-raca").value.trim(),
+      id: novoId(), dono: DONO,
+      nome: document.getElementById("pet-nome").value.trim(),
+      peso: document.getElementById("pet-peso").value,
+      especie: (document.querySelector('input[name="especie"]:checked') || {}).value || "Outro",
+      raca: document.getElementById("pet-raca").value.trim(),
       medico: document.getElementById("pet-medico").value.trim(),
     });
     salvar("petnet_pets", pets);
-    e.target.reset();
+    form.reset();
     msg.className = "msg ok";
-    msg.textContent = "Pet salvo!";
-    desenhar();
+    msg.innerHTML = 'Pet salvo! Você já pode conferir em <a href="meus-pets.html"><u>Meus pets</u></a>.';
   };
+}
+
+// ---------- Meus pets (somente listagem e gerenciamento) ----------
+if (pagina === "meuspets") {
+  const lista = document.getElementById("lista-pets");
+
+  function desenhar() {
+    lista.innerHTML = doDono("petnet_pets").map(({ x: p, i }) => {
+      const icone = p.especie === "Cachorro" ? "🐶" : p.especie === "Gato" ? "🐱" : p.especie === "Ave" ? "🦜" : "🐾";
+      return `<div class="card item">
+        <div class="foto" aria-hidden="true">${icone}</div>
+        <div class="info"><h3>${esc(p.nome)}</h3><p>${esc(p.especie)} · ${esc(p.raca)} · ${esc(p.peso)} kg</p><p>🩺 ${esc(p.medico || "Sem informações médicas")}</p></div>
+        <button class="btn btn-borda rem" type="button" data-i="${i}" aria-label="Remover ${esc(p.nome)}">Remover</button>
+      </div>`;
+    }).join("") || `<div class="card pets-vazio">
+      <div class="pets-vazio-icone" aria-hidden="true">🐾</div>
+      <h2>Seus pets aparecerão aqui</h2>
+      <p class="sub">Você ainda não cadastrou nenhum pet. Adicione o primeiro para começar a montar pedidos.</p>
+      <a class="btn btn-ouro" href="cadastrar-pet.html">Cadastrar meu primeiro pet</a>
+    </div>`;
+  }
+
+  ligarRemover(lista, "petnet_pets", desenhar, "Remover este pet? Os pedidos já enviados continuam com os dados dele.");
   desenhar();
 }
 
@@ -1560,4 +1677,31 @@ if (pagina === "home") {
   mostrar("home-pedidos", paraConfirmar, paraConfirmar === 1 ? "1 proposta para confirmar" : paraConfirmar + " propostas para confirmar");
   const novos = calcularNovos();
   mostrar("home-recebidos", novos, novos === 1 ? "1 novo" : novos + " novos");
+}
+
+// ---------- Contato (página simples; nenhuma mensagem é enviada de verdade) ----------
+if (pagina === "contato") {
+  const form = document.getElementById("form-contato");
+  const msg = document.getElementById("mensagem");
+  const area = document.getElementById("contato-sucesso");
+  const nome = document.getElementById("ct-nome");
+  const email = document.getElementById("ct-email");
+  const conta = contaAtual();
+  const preencher = () => { nome.value = conta.nome || usuario.nome || ""; email.value = conta.email || usuario.email || ""; };
+  preencher();
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    msg.className = "msg erro";
+    const texto = document.getElementById("ct-mensagem").value.trim();
+    if (texto.length < 10) { msg.textContent = "Escreva uma mensagem com pelo menos 10 caracteres."; return; }
+    const assunto = (form.querySelector('input[name="assunto"]:checked') || {}).value || "Outro";
+    const mensagens = ler("petnet_mensagens");
+    mensagens.push({ id: novoId(), dono: DONO, nome: nome.value.trim(), email: email.value.trim(), assunto, mensagem: texto, enviada: new Date().toISOString() });
+    salvar("petnet_mensagens", mensagens);
+    form.hidden = true;
+    area.innerHTML = `<div class="card"><h2 style="margin-top:0">Mensagem enviada!</h2>
+      <p class="sub">Obrigado, ${esc(nome.value.trim().split(" ")[0])}! Respondemos em até 1 dia útil pelo e-mail ${esc(email.value.trim())}.</p>
+      <button class="btn btn-borda" type="button" id="ct-outra">Enviar outra mensagem</button></div>`;
+    document.getElementById("ct-outra").onclick = () => { area.innerHTML = ""; form.reset(); preencher(); msg.textContent = ""; form.hidden = false; };
+  };
 }

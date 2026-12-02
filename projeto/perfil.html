@@ -1,47 +1,54 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
+
 <head>
- <meta charset="UTF-8">
- <meta name="viewport" content="width=device-width, initial-scale=1">
- <title>PetNet - Meu perfil</title>
- <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;800&display=swap" rel="stylesheet">
- <link rel="stylesheet" href="style.css">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>PetNet - Meu perfil</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
 </head>
+
 <body data-pagina="perfil">
- <header class="topo" id="topo"></header>
- <main class="pagina-perfil">
-  <h1>Meu <em>perfil</em></h1>
-  <p class="sub">Mantenha seus dados atualizados. O nome e o WhatsApp salvos aqui serão usados automaticamente nos seus pedidos.</p>
-  <form id="form-perfil" class="card perfil-form">
-   <div class="perfil-grade">
-    <div>
-     <label for="perfil-nome">Nome completo</label>
-     <input type="text" id="perfil-nome" autocomplete="name" required>
-    </div>
-    <div>
-     <label for="perfil-cpf">CPF</label>
-     <input type="text" id="perfil-cpf" inputmode="numeric" placeholder="000.000.000-00" required>
-    </div>
-    <div>
-     <label for="perfil-tel">Telefone / WhatsApp</label>
-     <input type="text" id="perfil-tel" inputmode="tel" autocomplete="tel" placeholder="(11) 91234-5678" required>
-    </div>
-    <div>
-     <label for="perfil-email">E-mail</label>
-     <input type="email" id="perfil-email" autocomplete="email" required>
-    </div>
-   </div>
-   <div class="confirmacao-perfil" id="confirmacao-perfil" hidden>
-    <h2>Confirme sua senha</h2>
-    <p class="dica">Detectamos uma alteração nos seus dados. Informe sua senha atual para confirmar e salvar.</p>
-    <label for="perfil-senha">Senha atual</label>
-    <input type="password" id="perfil-senha" autocomplete="current-password">
-   </div>
-   <button class="btn btn-ouro" id="btn-salvar-perfil" type="submit" hidden>Salvar alterações</button>
-   <p class="msg" id="mensagem" role="status" aria-live="polite"></p>
-   <p class="dica" id="resumo-perfil" aria-live="polite">Seus dados estão atualizados. Altere alguma informação para habilitar o salvamento.</p>
-  </form>
- </main>
- <script src="script.js"></script>
+    <header class="topo" id="topo"></header>
+    <main class="pagina-perfil">
+        <h1>Meu <em>perfil</em></h1>
+        <p class="sub">Mantenha seus dados atualizados. O nome e o WhatsApp salvos aqui serão usados automaticamente nos
+            seus pedidos.</p>
+        <form id="form-perfil" class="card perfil-form">
+            <div class="perfil-grade">
+                <div>
+                    <label for="perfil-nome">Nome completo</label>
+                    <input type="text" id="perfil-nome" autocomplete="name" required>
+                </div>
+                <div>
+                    <label for="perfil-cpf">CPF</label>
+                    <input type="text" id="perfil-cpf" inputmode="numeric" placeholder="000.000.000-00" required>
+                </div>
+                <div>
+                    <label for="perfil-tel">Telefone / WhatsApp</label>
+                    <input type="text" id="perfil-tel" inputmode="tel" autocomplete="tel" placeholder="(11) 91234-5678"
+                        required>
+                </div>
+                <div>
+                    <label for="perfil-email">E-mail</label>
+                    <input type="email" id="perfil-email" autocomplete="email" required>
+                </div>
+            </div>
+            <div class="confirmacao-perfil" id="confirmacao-perfil" hidden>
+                <h2>Confirme sua senha</h2>
+                <p class="dica">Detectamos uma alteração nos seus dados. Informe sua senha atual para confirmar e
+                    salvar.</p>
+                <label for="perfil-senha">Senha atual</label>
+                <input type="password" id="perfil-senha" autocomplete="current-password">
+            </div>
+            <button class="btn btn-ouro" id="btn-salvar-perfil" type="submit" hidden>Salvar alterações</button>
+            <p class="msg" id="mensagem" role="status" aria-live="polite"></p>
+            <p class="dica" id="resumo-perfil" aria-live="polite">Seus dados estão atualizados. Altere alguma informação
+                para habilitar o salvamento.</p>
+        </form>
+    </main>
+    <script src="script.js"></script>
 </body>
+
 </html>

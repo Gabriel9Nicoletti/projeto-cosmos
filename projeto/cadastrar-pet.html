@@ -1,40 +1,41 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
+
 <head>
- <meta charset="UTF-8">
- <meta name="viewport" content="width=device-width, initial-scale=1">
- <title>PetNet - Meus pets</title>
- <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;800&display=swap" rel="stylesheet">
- <link rel="stylesheet" href="style.css">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>PetNet - Cadastrar pet</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
 </head>
+
 <body data-pagina="pet">
- <header class="topo" id="topo"></header>
- <main>
-  <h1>Meus <em>pets</em></h1>
-  <p class="sub">Cadastre seus pets para escolher quem recebe cada serviço.</p>
-  <div class="duas">
-   <form id="form-pet" class="card">
-    <label for="pet-nome">Nome</label>
-    <input type="text" id="pet-nome" required>
-    <label for="pet-peso">Peso (kg)</label>
-    <input type="number" id="pet-peso" min="0.1" step="0.1" required>
-    <label id="rotulo-especie">Espécie</label>
-    <div class="pills" id="pet-especie" role="radiogroup" aria-labelledby="rotulo-especie">
-     <label class="pill"><input type="radio" name="especie" value="Cachorro" checked><span>Cachorro</span></label>
-     <label class="pill"><input type="radio" name="especie" value="Gato"><span>Gato</span></label>
-     <label class="pill"><input type="radio" name="especie" value="Ave"><span>Ave</span></label>
-     <label class="pill"><input type="radio" name="especie" value="Outro"><span>Outro</span></label>
-    </div>
-    <label for="pet-raca">Raça</label>
-    <input type="text" id="pet-raca" required>
-    <label for="pet-medico">Informações médicas</label>
-    <textarea id="pet-medico" rows="3" placeholder="Alergias, remédios, vacinas, cirurgias..."></textarea>
-    <button class="btn btn-ouro" type="submit">Salvar pet</button>
-    <p class="msg" id="mensagem" role="status"></p>
-   </form>
-   <section id="lista"></section>
-  </div>
- </main>
- <script src="script.js"></script>
+    <header class="topo" id="topo"></header>
+    <main>
+        <h1>Cadastrar <em>pet</em></h1>
+        <p class="sub">Adicione um companheiro à sua conta para incluí-lo nos pedidos e organizar os cuidados dele.</p>
+        <form id="form-pet" class="card pagina-cadastro-pet">
+            <label for="pet-nome">Nome</label>
+            <input type="text" id="pet-nome" required>
+            <label for="pet-peso">Peso (kg)</label>
+            <input type="number" id="pet-peso" min="0.1" step="0.1" required>
+            <label id="rotulo-especie">Espécie</label>
+            <div class="pills" id="pet-especie" role="radiogroup" aria-labelledby="rotulo-especie">
+                <label class="pill"><input type="radio" name="especie" value="Cachorro" checked><span>Cachorro</span></label>
+                <label class="pill"><input type="radio" name="especie" value="Gato"><span>Gato</span></label>
+                <label class="pill"><input type="radio" name="especie" value="Ave"><span>Ave</span></label>
+                <label class="pill"><input type="radio" name="especie" value="Outro"><span>Outro</span></label>
+            </div>
+            <label for="pet-raca">Raça</label>
+            <input type="text" id="pet-raca" required>
+            <label for="pet-medico">Informações médicas</label>
+            <textarea id="pet-medico" rows="3" placeholder="Alergias, remédios, vacinas, cirurgias..."></textarea>
+            <button class="btn btn-ouro" type="submit">Salvar pet</button>
+            <p class="msg" id="mensagem" role="status" aria-live="polite"></p>
+            <p class="dica">Já cadastrou seus companheiros? Consulte a lista em <a href="meus-pets.html"><u>Meus pets</u></a>.</p>
+        </form>
+    </main>
+    <script src="script.js"></script>
 </body>
+
 </html>

@@ -1,33 +1,39 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
+
 <head>
- <meta charset="UTF-8">
- <meta name="viewport" content="width=device-width, initial-scale=1">
- <title>PetNet - Cadastrar pet shop</title>
- <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;800&display=swap" rel="stylesheet">
- <link rel="stylesheet" href="style.css">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>PetNet - Cadastrar pet shop</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
 </head>
+
 <body data-pagina="petshop">
- <header class="topo" id="topo"></header>
- <main class="pagina-cadastro-petshop">
-  <h1>Cadastrar <em>pet shop</em></h1>
-  <p class="sub">Cadastre um novo estabelecimento para receber propostas de atendimento aos pedidos dos clientes.</p>
-  <div class="cadastro-petshop-coluna">
-   <form id="form-petshop" class="card">
-    <label for="ps-nome">Nome do pet shop</label>
-    <input type="text" id="ps-nome" autocomplete="organization" required>
-    <label for="ps-cnpj">CNPJ</label>
-    <input type="text" id="ps-cnpj" inputmode="numeric" placeholder="00.000.000/0000-00" maxlength="18" required>
-    <label>Tipos de serviço oferecidos</label>
-    <div class="opcoes" id="tipos"></div>
-    <label for="ps-tel">Telefone / WhatsApp</label>
-    <input type="text" id="ps-tel" inputmode="tel" placeholder="(11) 91234-5678" required>
-    <button class="btn btn-ouro" type="submit">Cadastrar pet shop</button>
-    <p class="msg" id="mensagem" role="status"></p>
-    <p class="dica">Para abrir, alterar ou excluir estabelecimentos que você já cadastrou, acesse <a href="meus-petshops.html"><u>Meus petshops</u></a> no menu do perfil.</p>
-   </form>
-  </div>
- </main>
- <script src="script.js"></script>
+    <header class="topo" id="topo"></header>
+    <main class="pagina-cadastro-petshop">
+        <h1>Cadastrar <em>pet shop</em></h1>
+        <p class="sub">Cadastre um novo estabelecimento para receber propostas de atendimento aos pedidos dos clientes.
+        </p>
+        <div class="cadastro-petshop-coluna">
+            <form id="form-petshop" class="card">
+                <label for="ps-nome">Nome do pet shop</label>
+                <input type="text" id="ps-nome" autocomplete="organization" required>
+                <label for="ps-cnpj">CNPJ</label>
+                <input type="text" id="ps-cnpj" inputmode="numeric" placeholder="00.000.000/0000-00" maxlength="18"
+                    required>
+                <label>Tipos de serviço oferecidos</label>
+                <div class="opcoes" id="tipos"></div>
+                <label for="ps-tel">Telefone / WhatsApp</label>
+                <input type="text" id="ps-tel" inputmode="tel" placeholder="(11) 91234-5678" required>
+                <button class="btn btn-ouro" type="submit">Cadastrar pet shop</button>
+                <p class="msg" id="mensagem" role="status"></p>
+                <p class="dica">Para abrir, alterar ou excluir estabelecimentos que você já cadastrou, acesse <a
+                        href="meus-petshops.html"><u>Meus petshops</u></a> no menu do perfil.</p>
+            </form>
+        </div>
+    </main>
+    <script src="script.js"></script>
 </body>
+
 </html>
