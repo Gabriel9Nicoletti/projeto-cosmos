@@ -15,7 +15,7 @@
    <p class="sub">Monte um pedido para os seus pets e receba propostas dos pet shops pelo WhatsApp.</p>
    <ul class="destaques">
     <li>Um pedido com vários pets e serviços</li>
-    <li>Propostas de pet shops que atendem tudo</li>
+    <li>Propostas de pet shops da sua região</li>
     <li>Você confirma e avalia no final</li>
    </ul>
   </section>
@@ -42,7 +42,6 @@
       <button class="ver-senha" type="button" aria-label="Mostrar senha">Mostrar</button>
      </div>
      <button class="btn btn-ouro" type="submit">Entrar</button>
-     <button class="dica-teste" id="usar-teste" type="button">Conta de teste: <strong>cosmos</strong> · 12312344 <span>preencher</span></button>
     </form>
 
     <form id="form-criar" hidden>
@@ -60,6 +59,38 @@
      </div>
      <label for="c-email">E-mail</label>
      <input type="email" id="c-email" autocomplete="email" required>
+     <h3 class="titulo-endereco-cadastro">Endereço do cliente</h3>
+     <p class="dica endereco-ajuda">Usaremos sua cidade e estado para mostrar pet shops que atendem sua região.</p>
+     <div class="duas-colunas">
+      <div>
+       <label for="c-cep">CEP</label>
+       <input type="text" id="c-cep" inputmode="numeric" autocomplete="postal-code" placeholder="00000-000" maxlength="9" required>
+      </div>
+      <div>
+       <label for="c-cidade">Cidade</label>
+       <input type="text" id="c-cidade" autocomplete="address-level2" required>
+      </div>
+      <div>
+       <label for="c-uf">Estado (UF)</label>
+       <select id="c-uf" autocomplete="address-level1" required><option value="">Selecione</option></select>
+      </div>
+      <div>
+       <label for="c-bairro">Bairro</label>
+       <input type="text" id="c-bairro" autocomplete="address-level3" required>
+      </div>
+     </div>
+     <label for="c-logradouro">Rua / Avenida</label>
+     <input type="text" id="c-logradouro" autocomplete="street-address" required>
+     <div class="duas-colunas">
+      <div>
+       <label for="c-numero">Número</label>
+       <input type="text" id="c-numero" required>
+      </div>
+      <div>
+       <label for="c-complemento">Complemento</label>
+       <input type="text" id="c-complemento" autocomplete="address-line2" placeholder="Opcional">
+      </div>
+     </div>
      <label for="c-senha">Senha (mínimo 6 caracteres)</label>
      <div class="campo-senha">
       <input type="password" id="c-senha" autocomplete="new-password" minlength="6" required>

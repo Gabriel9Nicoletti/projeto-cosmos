@@ -20,12 +20,44 @@
                 <label for="ps-nome">Nome do pet shop</label>
                 <input type="text" id="ps-nome" autocomplete="organization" required>
                 <label for="ps-cnpj">CNPJ</label>
-                <input type="text" id="ps-cnpj" inputmode="numeric" placeholder="00.000.000/0000-00" maxlength="18"
+                <input type="text" id="ps-cnpj" inputmode="text" autocapitalize="characters" placeholder="00.000.000/0000-00" maxlength="18"
                     required>
                 <label>Tipos de serviço oferecidos</label>
                 <div class="opcoes" id="tipos"></div>
                 <label for="ps-tel">Telefone / WhatsApp</label>
                 <input type="text" id="ps-tel" inputmode="tel" placeholder="(11) 91234-5678" required>
+                <h2 class="titulo-secao-petshop">Endereço do estabelecimento</h2>
+                <p class="dica endereco-ajuda">O endereço será usado para filtrar pedidos e mostrar somente clientes da mesma cidade e estado.</p>
+                <div class="petshop-grade endereco-form-grade">
+                    <div>
+                        <label for="ps-cep">CEP</label>
+                        <input type="text" id="ps-cep" inputmode="numeric" autocomplete="postal-code" placeholder="00000-000" maxlength="9" required>
+                    </div>
+                    <div>
+                        <label for="ps-cidade">Cidade</label>
+                        <input type="text" id="ps-cidade" autocomplete="address-level2" required>
+                    </div>
+                    <div>
+                        <label for="ps-uf">Estado (UF)</label>
+                        <select id="ps-uf" autocomplete="address-level1" required><option value="">Selecione</option></select>
+                    </div>
+                    <div>
+                        <label for="ps-bairro">Bairro</label>
+                        <input type="text" id="ps-bairro" autocomplete="address-level3" required>
+                    </div>
+                    <div>
+                        <label for="ps-logradouro">Rua / Avenida</label>
+                        <input type="text" id="ps-logradouro" autocomplete="street-address" required>
+                    </div>
+                    <div>
+                        <label for="ps-numero">Número</label>
+                        <input type="text" id="ps-numero" required>
+                    </div>
+                    <div>
+                        <label for="ps-complemento">Complemento</label>
+                        <input type="text" id="ps-complemento" autocomplete="address-line2" placeholder="Opcional">
+                    </div>
+                </div>
                 <button class="btn btn-ouro" type="submit">Cadastrar pet shop</button>
                 <p class="msg" id="mensagem" role="status"></p>
                 <p class="dica">Para abrir, alterar ou excluir estabelecimentos que você já cadastrou, acesse <a
