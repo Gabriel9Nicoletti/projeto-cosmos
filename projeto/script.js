@@ -1,9 +1,3 @@
-
-
-
-
-
-
 // ===== PetNet - comportamento do site =====
 // Login de teste (sem banco de dados por enquanto)
 const USUARIO = "cosmos";
@@ -53,7 +47,8 @@ function contaAtual() {
   }
 
   const contas = ler("petnet_contas");
-  const conta = contas.find((c) => (c.id || c.email) === DONO || c.email === usuario.email || c.email === usuario.id);
+  const conta = contas.find((c) => (c.id || c.email) === DONO)
+    || contas.find((c) => !c.id && (c.email === usuario.email || c.email === usuario.id));
   return conta ? { ...conta, id: conta.id || conta.email || DONO } : { ...usuario, id: DONO, senha: "" };
 }
 
@@ -78,9 +73,33 @@ function salvarContaAtual(conta) {
   return atualizada;
 }
 
-// Dados salvos antes de existir "dono" passam a ser de quem está logado agora.
-// Mantemos essa compatibilidade para não perder os cadastros de teste já existentes.
-if (logado) ["petnet_pets", "petnet_petshops", "petnet_pedidos"].forEach((k) => salvar(k, ler(k).map((x) => ({ ...x, dono: x.dono || DONO }))));
+// Regra de segurança: a conta que criou o pedido não pode atendê-lo usando
+// nenhum pet shop da própria conta. Comparamos os IDs internos dos donos,
+// e não nomes ou e-mails, porque esses dados podem ser alterados. A função
+// também reconhece registros antigos que ainda guardavam o e-mail como dono.
+const donoCanonico = (valor) => {
+  const id = String(valor || "").trim();
+  if (!id) return "";
+  const atual = contaAtual();
+  if ([DONO, usuario.id, usuario.email, atual.id, atual.email].filter(Boolean).includes(id)) return DONO;
+  const conta = ler("petnet_contas").find((c) => c.id === id || String(c.email || "").toLowerCase() === id.toLowerCase());
+  if (conta) return conta.id || conta.email || id;
+  if (DONO === USUARIO) {
+    const teste = atual;
+    if ([USUARIO, teste.id, teste.email].filter(Boolean).includes(id)) return USUARIO;
+  }
+  return id;
+};
+
+// Dados antigos sem dono passam a pertencer à conta atual; registros que usavam e-mail
+// como dono são normalizados para o ID interno correspondente, sem perder seus vínculos.
+if (logado) ["petnet_pets", "petnet_petshops", "petnet_pedidos", "petnet_avaliacoes"].forEach((k) => {
+  const itens = ler(k).map((x) => {
+    const donoAtualizado = x.dono ? donoCanonico(x.dono) : DONO;
+    return x.dono === donoAtualizado ? x : { ...x, dono: donoAtualizado };
+  });
+  salvar(k, itens);
+});
 
 // Converte os aceites antigos (um por pedido/pet shop) para um por pet/serviço.
 // Pedidos antigos não são apagados: cada aceite antigo é desdobrado para os serviços do pedido.
@@ -201,6 +220,34 @@ const aceitesDaSolicitacao = (p, solicitacaoId) =>
   (Array.isArray(p.aceites) ? p.aceites : []).filter((a) => a.solicitacaoId === solicitacaoId);
 const aceiteDoServico = (p, petshopId, petId, servico) =>
   (Array.isArray(p.aceites) ? p.aceites : []).find((a) => a.petshop === petshopId && a.petId === petId && a.servico === servico);
+
+const donoDoPetShop = (petshopId) => {
+  const cadastro = ler("petnet_petshops").find((c) => c.id === petshopId);
+  return cadastro && cadastro.dono ? cadastro.dono : null;
+};
+const pedidoDoMesmoDonoDoPetShop = (p, c) => Boolean(p && c && donoCanonico(p.dono) && donoCanonico(c.dono) && donoCanonico(p.dono) === donoCanonico(c.dono));
+const propostaDoProprioDono = (p, solicitacao) => {
+  if (!p || !solicitacao) return false;
+  const donoShop = solicitacao.donoPetshop || donoDoPetShop(solicitacao.petshop);
+  return Boolean(p.dono && donoShop && donoCanonico(p.dono) === donoCanonico(donoShop));
+};
+const aceiteDoProprioDono = (p, aceite) => {
+  if (!p || !aceite) return false;
+  const solicitacao = aceite.solicitacaoId
+    ? (p.solicitacoes || []).find((s) => s.id === aceite.solicitacaoId)
+    : null;
+  const donoShop = aceite.donoPetshop || (solicitacao && solicitacao.donoPetshop) || donoDoPetShop(aceite.petshop);
+  return Boolean(p.dono && donoShop && donoCanonico(p.dono) === donoCanonico(donoShop));
+};
+
+// Um pedido cancelado continua no histórico, mas não pode mais receber propostas.
+const pedidoCancelado = (p) => Boolean(p && (p.cancelado === true || p.status === "cancelado" || p.canceladoEm));
+// Só uma confirmação válida, feita por um pet shop de outra conta, bloqueia o cancelamento.
+// Também reconhece aceites antigos, mas ignora registros da própria conta do cliente.
+const pedidoJaConfirmado = (p) => Boolean(p && (
+  (Array.isArray(p.solicitacoes) && p.solicitacoes.some((s) => s.status === "confirmada" && !propostaDoProprioDono(p, s))) ||
+  (Array.isArray(p.aceites) && p.aceites.some((a) => a && a.confirmado !== false && !aceiteDoProprioDono(p, a)))
+));
 const temPropostaDoPetShop = (p, petshopId) => {
   const solicitacao = solicitacaoDoPetShop(p, petshopId);
   if (solicitacao && ["aguardando_cliente", "confirmada", "recusada_cliente", "nao_selecionada"].includes(solicitacao.status)) return true;
@@ -229,10 +276,11 @@ function mascaraCpf(campo) {
   };
 }
 // Clique em "Remover": apaga o item da posição data-i
-function ligarRemover(el, chave, depois) {
+function ligarRemover(el, chave, depois, pergunta) {
   el.addEventListener("click", (e) => {
     const b = e.target.closest(".rem");
     if (!b) return;
+    if (pergunta && !confirm(pergunta)) return;
     const v = ler(chave);
     v.splice(+b.dataset.i, 1);
     salvar(chave, v);
@@ -299,27 +347,35 @@ function corpoPedidoCliente(p) {
   return linhaDataPedido(p) + (p.itens || []).map((it) => {
     const servicos = (it.servicos || []).map((servico) => {
       const registros = (p.aceites || []).filter((a) => a.petId === it.petId && a.servico === servico);
-      const situacao = registros.length
-        ? `<div class="aceites-cliente">${registros.map((a) => {
-          const sol = (p.solicitacoes || []).find((s) => s.id === a.solicitacaoId);
-          let texto;
-          let classe;
-          if (a.confirmado !== false) {
-            texto = a.concluido ? "Concluído" : "Confirmado por você";
-            classe = a.concluido ? "feito" : "andamento";
-          } else if (sol && sol.status === "nao_selecionada") {
-            texto = "Outra proposta escolhida";
-            classe = "pendente";
-          } else if (sol && sol.status === "recusada_cliente") {
-            texto = "Proposta recusada";
-            classe = "pendente";
-          } else {
-            texto = "Aguardando sua confirmação";
-            classe = "pendente";
-          }
-          return `<span class="status-texto ${classe}">${esc(a.nome || "Pet shop")} · ${texto}</span>`;
-        }).join("")}</div>`
-        : '<span class="status-texto pendente">Aguardando pet shop</span>';
+      const situacao = pedidoCancelado(p)
+        ? '<span class="status-texto pendente">Pedido cancelado</span>'
+        : registros.length
+          ? `<div class="aceites-cliente">${registros.map((a) => {
+            const sol = (p.solicitacoes || []).find((s) => s.id === a.solicitacaoId);
+            let texto;
+            let classe;
+            if (aceiteDoProprioDono(p, a) || (sol && propostaDoProprioDono(p, sol))) {
+              texto = "Seu próprio pet shop não pode atender este pedido";
+              classe = "pendente";
+            } else if (a.confirmado !== false) {
+              texto = a.concluido ? "Concluído" : "Confirmado por você";
+              classe = a.concluido ? "feito" : "andamento";
+            } else if (sol && sol.status === "nao_selecionada") {
+              texto = "Outra proposta escolhida";
+              classe = "pendente";
+            } else if (sol && sol.status === "recusada_cliente") {
+              texto = "Proposta recusada";
+              classe = "pendente";
+            } else if (sol && sol.status === "cancelada_cliente") {
+              texto = "Pedido cancelado pelo cliente";
+              classe = "pendente";
+            } else {
+              texto = "Aguardando sua confirmação";
+              classe = "pendente";
+            }
+            return `<span class="status-texto ${classe}">${esc(a.nome || "Pet shop")} · ${texto}</span>`;
+          }).join("")}</div>`
+          : '<span class="status-texto pendente">Aguardando pet shop</span>';
       return `<div class="status-servico"><span class="chip">${esc(TIPOS[servico] || servico)}</span>${situacao}</div>`;
     }).join("");
 
@@ -332,7 +388,8 @@ function corpoPedidoCliente(p) {
 }
 
 function statusPedido(p) {
-  const solicitacaoConfirmada = (p.solicitacoes || []).find((s) => s.status === "confirmada");
+  if (pedidoCancelado(p)) return { texto: "Cancelado", classe: "laranja" };
+  const solicitacaoConfirmada = (p.solicitacoes || []).find((s) => s.status === "confirmada" && !propostaDoProprioDono(p, s));
   if (solicitacaoConfirmada) {
     const registros = aceitesDaSolicitacao(p, solicitacaoConfirmada.id);
     if (registros.length && registros.every((a) => a.concluido)) return { texto: "Concluído", classe: "verde" };
@@ -340,7 +397,7 @@ function statusPedido(p) {
   }
 
   // Compatibilidade com pedidos aceitos antes da etapa de propostas ao cliente.
-  const antigosConfirmados = (p.aceites || []).filter((a) => a.confirmado !== false);
+  const antigosConfirmados = (p.aceites || []).filter((a) => a.confirmado !== false && !aceiteDoProprioDono(p, a));
   const totalServicos = todosServicosPedido(p).length;
   if (antigosConfirmados.length && antigosConfirmados.every((a) => a.concluido) && antigosConfirmados.length >= totalServicos) {
     return { texto: "Concluído", classe: "verde" };
@@ -351,7 +408,7 @@ function statusPedido(p) {
   if (antigosConfirmados.length) {
     return { texto: "Parcialmente confirmado", classe: "laranja" };
   }
-  if ((p.solicitacoes || []).some((s) => s.status === "aguardando_cliente")) {
+  if ((p.solicitacoes || []).some((s) => s.status === "aguardando_cliente" && !propostaDoProprioDono(p, s))) {
     return { texto: "Aguardando sua confirmação", classe: "laranja" };
   }
   return { texto: "Pendente", classe: "laranja" };
@@ -359,16 +416,20 @@ function statusPedido(p) {
 
 // ---------- Cabeçalho (igual em todas as páginas) ----------
 // Conta pedidos completos e compatíveis que ainda não receberam proposta daquele pet shop.
-function contarNovos() {
-  const bolha = document.getElementById("novos");
-  if (!bolha) return;
+function calcularNovos() {
   const casas = doDono("petnet_petshops").map(({ x }) => x);
   const recusas = ler("petnet_recusas");
   const pedidos = ler("petnet_pedidos");
-  const novos = casas.length ? pedidos.filter((p) => casas.some((c) => {
+  const novos = casas.length ? pedidos.filter((p) => !pedidoCancelado(p) && casas.some((c) => {
     const recusado = recusas.some((r) => r.pedido === p.id && r.petshop === c.id);
-    return !recusado && petshopOfereceTodos(p, c) && !temPropostaDoPetShop(p, c.id);
+    return !pedidoDoMesmoDonoDoPetShop(p, c) && !recusado && petshopOfereceTodos(p, c) && !temPropostaDoPetShop(p, c.id);
   })).length : 0;
+  return novos;
+}
+function contarNovos() {
+  const bolha = document.getElementById("novos");
+  if (!bolha) return;
+  const novos = calcularNovos();
   bolha.textContent = novos > 9 ? "9+" : novos;
   bolha.hidden = novos === 0;
 }
@@ -379,7 +440,7 @@ const ICONE_PERFIL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
 const topo = document.getElementById("topo");
 if (topo) {
   const l = (arq, txt, p) => `<a href="${arq}"${pagina === p ? ' class="ativo"' : ""}>${txt}</a>`;
-  topo.innerHTML = `<a class="logo" href="home.html"><span class="avatar"><img src="imagens/mascote.jpeg" alt=""></span><span>Pet<b>Net</b></span></a>
+  topo.innerHTML = `<a class="logo" href="home.html"><span class="avatar"><img src="img/mascote.png" alt=""></span><span>Pet<b>Net</b></span></a>
    <nav>${l("pedido.html", "Novo pedido", "pedido")}${l("cadastrar-pet.html", "Meus pets", "pet")}${l("cadastrar-petshop.html", "Cadastrar pet shop", "petshop")}<a href="#">Contato</a></nav>
    <div class="acoes-topo">
     <a class="bolinha${pagina === "recebidos" ? " ativo" : ""}" href="pedidos-recebidos.html" title="Pedidos recebidos" aria-label="Pedidos recebidos">${ICONE_CAIXA}<span class="contador" id="novos" hidden></span></a>
@@ -480,9 +541,11 @@ if (pagina === "login") {
     if (telefone.replace(/\D/g, "").length < 10) { msg.textContent = "Digite o telefone com DDD."; return; }
     const contas = ler("petnet_contas");
     if (contas.some((c) => String(c.cpf || "").replace(/\D/g, "") === cpf.replace(/\D/g, "") || String(c.email || "").toLowerCase() === email)) { msg.textContent = "Já existe uma conta com esse CPF ou e-mail."; return; }
-    contas.push({ id: email, nome, cpf, telefone, email, senha });
+    // O identificador é único e nunca muda (nem se o e-mail for trocado ou reaproveitado por outra pessoa).
+    const id = "c" + novoId();
+    contas.push({ id, nome, cpf, telefone, email, senha });
     salvar("petnet_contas", contas);
-    entrar({ id: email, nome, telefone, email });
+    entrar({ id, nome, telefone, email });
   };
 }
 
@@ -508,8 +571,8 @@ if (pagina === "pedido") {
   } else {
     // um bloco por pet: marcou o pet, aparecem os serviços dele
     blocos.innerHTML = pets.map((p) => `<div class="card pet-bloco">
-      <label class="pet-op"><input type="checkbox" class="usar" data-id="${p.id}"> <strong>${esc(p.nome)}</strong> <small>${esc(p.especie)} · ${esc(p.raca)}</small></label>
-      <div class="opcoes" hidden>${Object.entries(TIPOS).map(([k, v]) => `<label class="pet-op"><input type="checkbox" value="${k}"> ${v}</label>`).join("")}</div></div>`).join("");
+      <label class="pill pill-pet"><input type="checkbox" class="usar" data-id="${p.id}"><span><strong>${esc(p.nome)}</strong><small>${esc(p.especie)} · ${esc(p.raca)}</small></span></label>
+      <div class="opcoes" hidden><p class="dica-pet">Serviços para ${esc(p.nome)}</p><div class="pills">${Object.entries(TIPOS).map(([k, v]) => `<label class="pill"><input type="checkbox" value="${k}"><span>${v}</span></label>`).join("")}</div></div></div>`).join("");
     blocos.addEventListener("change", (e) => {
       const u = e.target.closest(".usar");
       if (u) u.closest(".pet-bloco").querySelector(".opcoes").hidden = !u.checked;
@@ -578,15 +641,12 @@ if (pagina === "meus") {
     } else if (concluido) {
       acaoAvaliacao = `<form class="form-avaliacao" data-pedido="${esc(p.id)}" data-shop="${esc(solicitacao.petshop)}">
         <strong>Avalie o atendimento</strong>
-        <label>Nota</label>
-        <select name="nota" required>
-          <option value="">Escolha uma nota</option>
-          <option value="5">5 estrelas — Excelente</option>
-          <option value="4">4 estrelas — Muito bom</option>
-          <option value="3">3 estrelas — Bom</option>
-          <option value="2">2 estrelas — Regular</option>
-          <option value="1">1 estrela — Ruim</option>
-        </select>
+        <label>Sua nota</label>
+        <div class="estrelas" role="radiogroup" aria-label="Nota de 1 a 5 estrelas">${[5, 4, 3, 2, 1].map((n) => {
+          const idNota = `nota-${n}-${esc(solicitacao.id)}`;
+          const nome = n === 1 ? "1 estrela" : `${n} estrelas`;
+          return `<input type="radio" name="nota" id="${idNota}" value="${n}"${n === 5 ? " required" : ""}><label for="${idNota}" title="${nome}" aria-label="${nome}">★</label>`;
+        }).join("")}</div>
         <label>Comentário (opcional)</label>
         <textarea name="comentario" rows="3" maxlength="500" placeholder="Conte como foi sua experiência"></textarea>
         <button class="btn btn-ouro" type="submit">Enviar avaliação</button>
@@ -604,7 +664,15 @@ if (pagina === "meus") {
     let estado = "Aguardando sua confirmação";
     let detalhe = "O pet shop enviou uma proposta pelo WhatsApp. Confira os serviços e confirme se deseja seguir com este atendimento.";
     let acoes = `<div class="acoes"><button class="btn btn-ouro acao" type="button" data-a="confirmar-solicitacao" data-pedido="${esc(p.id)}" data-solicitacao="${esc(s.id)}">Confirmar atendimento</button><button class="btn btn-borda acao" type="button" data-a="recusar-solicitacao" data-pedido="${esc(p.id)}" data-solicitacao="${esc(s.id)}">Recusar proposta</button></div>`;
-    if (s.status === "confirmada") {
+    if (pedidoCancelado(p) || s.status === "cancelada_cliente") {
+      estado = "Pedido cancelado";
+      detalhe = "O cliente cancelou este pedido antes de confirmar o atendimento. O histórico foi preservado.";
+      acoes = "";
+    } else if (propostaDoProprioDono(p, s)) {
+      estado = "Proposta inválida";
+      detalhe = "Este pet shop pertence à mesma conta que criou o pedido. Por segurança, você não pode confirmar nem contratar seu próprio estabelecimento para atender este pedido.";
+      acoes = "";
+    } else if (s.status === "confirmada") {
       estado = "Confirmado por você";
       detalhe = `O pet shop concluiu ${finalizados} de ${registros.length || total} serviço(s). A conclusão é marcada pelo próprio pet shop.`;
       acoes = "";
@@ -625,7 +693,7 @@ if (pagina === "meus") {
     return `<div class="solicitacao-cliente">
       <div class="topo-item"><strong>${esc(s.nome || "Pet shop")}</strong><span class="selo ${s.status === "confirmada" ? "verde" : "laranja"}">${estado}</span></div>
       <p>${detalhe}</p><div class="servicos-pedido">${servicos}</div>${acoes}
-      ${s.status === "confirmada" ? painelAvaliacao(p, s) : ""}
+      ${s.status === "confirmada" && !propostaDoProprioDono(p, s) ? painelAvaliacao(p, s) : ""}
     </div>`;
   }
 
@@ -635,17 +703,30 @@ if (pagina === "meus") {
     lista.innerHTML = todos.map(({ p, i }) => {
       const estado = statusPedido(p);
       const solicitacoes = Array.isArray(p.solicitacoes) ? p.solicitacoes : [];
+      const antigos = (p.aceites || []).filter((a) => a.confirmado !== false && !a.solicitacaoId);
+      const nomesAntigos = [...new Set(antigos.map((a) => a.nome || "um pet shop"))].map(esc).join(", ");
       const propostas = solicitacoes.length
         ? solicitacoes.map((s) => cartaoSolicitacao(p, s)).join("")
-        : '<p class="sub">Nenhum pet shop enviou uma solicitação ainda.</p>';
+        : antigos.length
+          ? `<p class="sub">Este pedido foi aceito por ${nomesAntigos} em uma versão anterior do PetNet, antes do envio de propostas.</p>`
+          : '<p class="sub">Nenhum pet shop enviou uma solicitação ainda.</p>';
+      const avisoCancelamento = pedidoCancelado(p)
+        ? `<p class="dica">Pedido cancelado em ${p.canceladoEm ? new Date(p.canceladoEm).toLocaleString("pt-BR") : "uma data anterior"}. Os detalhes foram mantidos no histórico.</p>`
+        : "";
+      const acaoCancelamento = pedidoCancelado(p)
+        ? ""
+        : pedidoJaConfirmado(p)
+          ? '<p class="dica">Este pedido já foi confirmado. Depois da confirmação, o cancelamento pelo cliente não fica disponível.</p>'
+          : `<div class="acoes"><button class="btn btn-borda rem cancelar-pedido" type="button" data-id="${esc(p.id)}">Cancelar pedido</button></div>`;
       return `<article class="card ped pedido-card">
         <details class="pedido-detalhes" data-pedido="${esc(p.id)}"${detalhesAbertos.has(p.id) ? " open" : ""}>
           <summary><span><strong>Pedido ${esc(p.protocolo)}</strong><small>${p.data ? dataBR(p.data) : "Data não informada"}${p.hora ? " · " + esc(p.hora) : ""}</small></span><span class="selo ${estado.classe}">${estado.texto}</span><span class="seta-detalhes" aria-hidden="true"></span></summary>
           <div class="pedido-conteudo">
             ${corpoPedidoCliente(p)}
             <h4 class="titulo-solicitacoes">Solicitações dos pet shops</h4>
+            ${avisoCancelamento}
             ${propostas}
-            <div class="acoes"><button class="btn btn-borda rem" type="button" data-i="${i}">Cancelar pedido</button></div>
+            ${acaoCancelamento}
           </div>
         </details>
       </article>`;
@@ -653,14 +734,44 @@ if (pagina === "meus") {
     contarNovos();
   }
 
-  ligarRemover(lista, "petnet_pedidos", desenhar);
   lista.addEventListener("click", (e) => {
+    const botaoCancelar = e.target.closest(".cancelar-pedido");
+    if (botaoCancelar) {
+      const pedidos = ler("petnet_pedidos");
+      const pedido = pedidos.find((x) => x.id === botaoCancelar.dataset.id && x.dono === DONO);
+      if (!pedido || pedidoCancelado(pedido)) return;
+      if (pedidoJaConfirmado(pedido)) {
+        alert("Este pedido já foi confirmado. Não é possível cancelá-lo por aqui.");
+        return;
+      }
+      if (!confirm("Deseja cancelar este pedido? Ele deixará de aparecer para os pet shops, mas os detalhes e o histórico serão preservados.")) return;
+
+      pedido.cancelado = true;
+      pedido.canceladoEm = new Date().toISOString();
+      pedido.canceladoPor = DONO;
+      (pedido.solicitacoes || []).forEach((s) => {
+        if (s.status === "aguardando_cliente") {
+          s.status = "cancelada_cliente";
+          s.canceladaEm = pedido.canceladoEm;
+        }
+      });
+      salvar("petnet_pedidos", pedidos);
+      alert("Pedido cancelado. Ele não aparecerá mais para os pet shops e continuará disponível no seu histórico.");
+      desenhar();
+      return;
+    }
+
     const b = e.target.closest(".acao");
     if (!b) return;
     const pedidos = ler("petnet_pedidos");
     const p = pedidos.find((x) => x.id === b.dataset.pedido && x.dono === DONO);
     const solicitacao = p && (p.solicitacoes || []).find((s) => s.id === b.dataset.solicitacao);
-    if (!p || !solicitacao) return;
+    if (!p || !solicitacao || pedidoCancelado(p)) return;
+
+    if (propostaDoProprioDono(p, solicitacao)) {
+      alert("Você não pode confirmar uma proposta do seu próprio pet shop para um pedido criado pela mesma conta.");
+      return;
+    }
 
     if (b.dataset.a === "confirmar-solicitacao") {
       if (solicitacao.status !== "aguardando_cliente") return;
@@ -702,6 +813,10 @@ if (pagina === "meus") {
     const pedido = pedidos.find((p) => p.id === pedidoId && p.dono === DONO);
     const solicitacao = pedido && (pedido.solicitacoes || []).find((s) => s.petshop === petshopId && s.status === "confirmada");
     if (!pedido || !solicitacao) return;
+    if (propostaDoProprioDono(pedido, solicitacao)) {
+      alert("Não é possível avaliar um atendimento do seu próprio pet shop no pedido da mesma conta.");
+      return;
+    }
     const registros = aceitesDaSolicitacao(pedido, solicitacao.id);
     if (!registros.length || !registros.every((a) => a.concluido)) {
       alert("A avaliação ficará disponível depois que todos os serviços forem concluídos.");
@@ -744,7 +859,7 @@ if (pagina === "recebidos") {
     sel.innerHTML = casas.map((c) => `<option value="${esc(c.id)}">${esc(c.nome)}</option>`).join("");
     const atual = () => casas.find((c) => c.id === sel.value);
 
-    filtrosArea.innerHTML = `<div class="filtro-principal"><label><input id="somente-compativeis" type="checkbox" checked> Mostrar apenas pedidos com <strong>todos os serviços oferecidos</strong> pelo pet shop</label></div>
+    filtrosArea.innerHTML = `<div class="filtro-principal"><label class="pill pill-switch"><input id="somente-compativeis" type="checkbox" checked><span>Só pedidos que meu pet shop atende por completo</span></label></div>
       <div class="filtro-linha"><strong>Filtrar pelos serviços que seu pet shop oferece</strong><div class="pills" id="filtro-tipos"></div><small class="dica">Ao selecionar mais de um, aparecem pedidos que contenham pelo menos um desses serviços.</small></div>
       <div class="filtro-linha"><label for="filtro-status"><strong>Status</strong></label><select id="filtro-status"><option value="todos">Todos os status</option><option value="novos">Novos e compatíveis</option><option value="aguardando">Aguardando cliente</option><option value="confirmados">Confirmados pelo cliente</option><option value="incompativeis">Não oferecem todos os serviços</option><option value="encerrados">Propostas recusadas/não escolhidas</option></select></div>
       <button class="btn btn-borda limpar" id="limpar-filtros-recebidos" type="button" hidden>Limpar filtros</button>`;
@@ -782,7 +897,7 @@ if (pagina === "recebidos") {
       }
       const recusas = ler("petnet_recusas");
       const pedidos = ler("petnet_pedidos").filter((p) =>
-        !recusas.some((r) => r.pedido === p.id && r.petshop === c.id)).reverse();
+        !pedidoDoMesmoDonoDoPetShop(p, c) && !pedidoCancelado(p) && !recusas.some((r) => r.pedido === p.id && r.petshop === c.id)).reverse();
       const tipos = tiposSelecionados();
 
       const filtrados = pedidos.filter((p) => {
@@ -869,7 +984,12 @@ if (pagina === "recebidos") {
       const c = atual();
       const pedidos = ler("petnet_pedidos");
       const p = pedidos.find((x) => x.id === b.dataset.id);
-      if (!p || !c) return;
+      if (!p || !c || pedidoCancelado(p)) return;
+      if (pedidoDoMesmoDonoDoPetShop(p, c)) {
+        alert("Este pedido foi criado pela mesma conta deste pet shop. Você não pode enviar proposta nem atender o próprio pedido.");
+        desenhar();
+        return;
+      }
 
       if (b.dataset.a === "recusar") {
         const texto = petshopOfereceTodos(p, c) ? "Ocultar este pedido da lista deste pet shop?" : "Ocultar este pedido incompatível?";
@@ -896,7 +1016,7 @@ if (pagina === "recebidos") {
         p.solicitacoes = Array.isArray(p.solicitacoes) ? p.solicitacoes : [];
         p.aceites = Array.isArray(p.aceites) ? p.aceites : [];
         const solicitacao = {
-          id: novoId(), petshop: c.id, nome: c.nome,
+          id: novoId(), petshop: c.id, donoPetshop: c.dono || DONO, nome: c.nome,
           status: "aguardando_cliente", criadaEm: new Date().toISOString(),
           servicos: todosServicosPedido(p)
         };
@@ -904,7 +1024,7 @@ if (pagina === "recebidos") {
         solicitacao.servicos.forEach((item) => {
           p.aceites.push({
             solicitacaoId: solicitacao.id,
-            petshop: c.id, nome: c.nome,
+            petshop: c.id, donoPetshop: c.dono || DONO, nome: c.nome,
             petId: item.petId, petNome: item.petNome,
             servico: item.servico,
             confirmado: false, confirmadoEm: null,
@@ -990,12 +1110,14 @@ if (pagina === "meusservicos") {
     function desenhar() {
       const pedidos = ler("petnet_pedidos");
       area.innerHTML = casas.map((c) => {
-        const registros = pedidos.flatMap((p) => aceitesDoPetShop(p, c.id)
+        // Nunca exibe na área do estabelecimento um pedido criado pela própria conta.
+        const pedidosDestePetShop = pedidos.filter((p) => !pedidoDoMesmoDonoDoPetShop(p, c));
+        const registros = pedidosDestePetShop.flatMap((p) => aceitesDoPetShop(p, c.id)
           .filter((a) => !filtros.size || filtros.has(a.servico))
           .map((a) => ({ p, a })));
         const aceitos = agruparPorPedido(registros.filter(({ a }) => !a.concluido));
         const concluidos = agruparPorPedido(registros.filter(({ a }) => a.concluido));
-        return `<h2>${esc(c.nome)}</h2>` + cartoesAguardandoCliente(c, pedidos) +
+        return `<h2>${esc(c.nome)}</h2>` + cartoesAguardandoCliente(c, pedidosDestePetShop) +
           grupo(c.id + "-aceitos", "Aceitos", aceitos, "Nenhum serviço confirmado pelo cliente.", c) +
           grupo(c.id + "-concluidos", "Concluídos", concluidos, "Nenhum serviço concluído ainda.", c);
       }).join("");
@@ -1034,6 +1156,11 @@ if (pagina === "meusservicos") {
       const p = pedidos.find((x) => x.id === b.dataset.id);
       const c = casas.find((x) => x.id === b.dataset.shop);
       if (!p || !c) return;
+      if (pedidoDoMesmoDonoDoPetShop(p, c)) {
+        alert("Este pedido foi criado pela mesma conta deste pet shop. O estabelecimento não pode atender o próprio pedido.");
+        desenhar();
+        return;
+      }
       if (b.dataset.a === "zap-pedido") {
         window.open(linkZapSolicitacao(p, c), "_blank", "noopener");
         return;
@@ -1059,6 +1186,9 @@ if (pagina === "meusservicos") {
 if (pagina === "perfil") {
   const form = document.getElementById("form-perfil");
   const msg = document.getElementById("mensagem");
+  const resumo = document.getElementById("resumo-perfil");
+  const confirmacao = document.getElementById("confirmacao-perfil");
+  const botaoSalvar = document.getElementById("btn-salvar-perfil");
   const conta = contaAtual();
   const nomeCampo = document.getElementById("perfil-nome");
   const cpfCampo = document.getElementById("perfil-cpf");
@@ -1073,9 +1203,70 @@ if (pagina === "perfil") {
   mascaraCpf(cpfCampo);
   mascaraTel(telefoneCampo);
 
+  // Compara os dados de forma normalizada: espaços extras, maiúsculas no e-mail
+  // e diferenças de máscara do CPF/telefone não contam como uma alteração real.
+  const normalizarDados = (dados) => ({
+    nome: String(dados.nome || "").trim().replace(/\s+/g, " "),
+    cpf: String(dados.cpf || "").replace(/\D/g, ""),
+    telefone: String(dados.telefone || "").replace(/\D/g, ""),
+    email: String(dados.email || "").trim().toLowerCase()
+  });
+  const dadosDoFormulario = () => ({
+    nome: nomeCampo.value,
+    cpf: cpfCampo.value,
+    telefone: telefoneCampo.value,
+    email: emailCampo.value
+  });
+  let dadosOriginais = normalizarDados({
+    nome: conta.nome,
+    cpf: conta.cpf,
+    telefone: conta.telefone,
+    email: conta.email
+  });
+
+  function existemAlteracoes() {
+    const atuais = normalizarDados(dadosDoFormulario());
+    return Object.keys(dadosOriginais).some((campo) => atuais[campo] !== dadosOriginais[campo]);
+  }
+
+  // A confirmação por senha só aparece quando pelo menos um dado mudou de verdade.
+  function atualizarEstadoDoFormulario() {
+    const alterado = existemAlteracoes();
+    confirmacao.hidden = !alterado;
+    botaoSalvar.hidden = !alterado;
+    senhaCampo.required = alterado;
+
+    if (!alterado) {
+      senhaCampo.value = "";
+      msg.className = "msg";
+      msg.textContent = "";
+      resumo.textContent = "Seus dados estão atualizados. Altere alguma informação para habilitar o salvamento.";
+    } else {
+      msg.className = "msg";
+      msg.textContent = "";
+      resumo.textContent = "Há alterações ainda não salvas. Informe sua senha atual para confirmar.";
+    }
+    return alterado;
+  }
+
+  [nomeCampo, cpfCampo, telefoneCampo, emailCampo].forEach((campo) => {
+    campo.addEventListener("input", atualizarEstadoDoFormulario);
+    campo.addEventListener("change", atualizarEstadoDoFormulario);
+  });
+
+  // Estado inicial: nenhum campo foi alterado, então senha e botão ficam ocultos.
+  atualizarEstadoDoFormulario();
+
   form.onsubmit = (e) => {
     e.preventDefault();
     msg.className = "msg erro";
+
+    // Também bloqueia o envio por Enter ou por acionamento programático sem mudanças.
+    if (!atualizarEstadoDoFormulario()) {
+      msg.className = "msg";
+      resumo.textContent = "Nenhuma alteração foi detectada. Modifique algum dado para habilitar o salvamento.";
+      return;
+    }
 
     const nome = nomeCampo.value.trim().replace(/\s+/g, " ");
     const cpf = cpfCampo.value.trim();
@@ -1087,7 +1278,7 @@ if (pagina === "perfil") {
     if (!cpfValido(cpf)) { msg.textContent = "CPF inválido. Confira os números."; return; }
     if (telefone.replace(/\D/g, "").length < 10) { msg.textContent = "Digite um telefone com DDD."; return; }
     if (!email) { msg.textContent = "Digite seu e-mail."; return; }
-    if (!senha || senha !== conta.senha) { msg.textContent = "Senha atual incorreta. As alterações não foram salvas."; return; }
+    if (!senha || senha !== conta.senha) { msg.textContent = "Senha atual incorreta. As alterações não foram salvas."; senhaCampo.value = ""; senhaCampo.focus(); return; }
 
     const contas = ler("petnet_contas");
     const cpfNumeros = cpf.replace(/\D/g, "");
@@ -1111,10 +1302,16 @@ if (pagina === "perfil") {
     conta.email = contaSalva.email;
     senhaCampo.value = "";
 
+    // Os dados recém-salvos passam a ser a nova referência. A confirmação desaparece
+    // até que o usuário faça outra alteração real.
+    dadosOriginais = normalizarDados({ nome, cpf, telefone, email });
+    confirmacao.hidden = true;
+    botaoSalvar.hidden = true;
+    senhaCampo.required = false;
+
     const nomeMenu = document.querySelector(".menu-nome");
     if (nomeMenu) nomeMenu.textContent = nome;
-    const resumo = document.getElementById("resumo-perfil");
-    if (resumo) resumo.textContent = "Seus dados foram atualizados com sucesso.";
+    resumo.textContent = "Seus dados foram atualizados com sucesso. Altere algum campo para fazer uma nova atualização.";
     msg.className = "msg ok";
     msg.textContent = "Perfil atualizado! Seus próximos pedidos usarão automaticamente o nome e o WhatsApp salvos aqui.";
   };
@@ -1131,13 +1328,13 @@ if (pagina === "pet") {
       <button class="btn btn-borda rem" type="button" data-i="${i}">Remover</button></div>`).join("")
       || '<p class="sub">Você ainda não cadastrou nenhum pet.</p>';
   }
-  ligarRemover(lista, "petnet_pets", desenhar);
+  ligarRemover(lista, "petnet_pets", desenhar, "Remover este pet? Os pedidos já enviados continuam com os dados dele.");
   document.getElementById("form-pet").onsubmit = (e) => {
     e.preventDefault();
     const pets = ler("petnet_pets");
     pets.push({
       id: novoId(), dono: DONO, nome: document.getElementById("pet-nome").value.trim(), peso: document.getElementById("pet-peso").value,
-      especie: document.getElementById("pet-especie").value, raca: document.getElementById("pet-raca").value.trim(),
+      especie: (document.querySelector('input[name="especie"]:checked') || {}).value || "Outro", raca: document.getElementById("pet-raca").value.trim(),
       medico: document.getElementById("pet-medico").value.trim(),
     });
     salvar("petnet_pets", pets);
@@ -1157,7 +1354,7 @@ if (pagina === "petshop") {
   const tiposArea = document.getElementById("tipos");
   const form = document.getElementById("form-petshop");
 
-  tiposArea.innerHTML = Object.entries(TIPOS).map(([k, v]) => `<label class="pet-op"><input type="checkbox" value="${k}"> ${v}</label>`).join("");
+  tiposArea.innerHTML = Object.entries(TIPOS).map(([k, v]) => `<label class="pill"><input type="checkbox" value="${k}"><span>${v}</span></label>`).join("");
   cnpj.oninput = () => {
     cnpj.value = cnpj.value.replace(/\D/g, "").slice(0, 14).replace(/^(\d{2})(\d)/, "$1.$2").replace(/^(\d{2})\.(\d{3})(\d)/, "$1.$2.$3").replace(/\.(\d{3})(\d)/, ".$1/$2").replace(/(\d{4})(\d)/, "$1-$2");
   };
@@ -1195,6 +1392,8 @@ if (pagina === "meuspetshops") {
 
   function temAtendimentoEmAberto(petshopId) {
     return ler("petnet_pedidos").some((p) => {
+      // Uma proposta inválida da própria conta não deve bloquear a exclusão do pet shop.
+      if (donoCanonico(p.dono) === donoCanonico(DONO)) return false;
       const solicitacoes = Array.isArray(p.solicitacoes) ? p.solicitacoes : [];
       const pendente = solicitacoes.some((s) => s.petshop === petshopId && s.status === "aguardando_cliente");
       if (pendente) return true;
@@ -1217,7 +1416,7 @@ if (pagina === "meuspetshops") {
   function tiposMarcados(tipos) {
     const selecionados = new Set(Array.isArray(tipos) ? tipos : []);
     return Object.entries(TIPOS).map(([chave, nome]) =>
-      `<label class="pet-op"><input type="checkbox" name="tipos" value="${chave}"${selecionados.has(chave) ? " checked" : ""}> ${nome}</label>`
+      `<label class="pill"><input type="checkbox" name="tipos" value="${chave}"${selecionados.has(chave) ? " checked" : ""}><span>${nome}</span></label>`
     ).join("");
   }
 
@@ -1344,4 +1543,21 @@ if (pagina === "meuspetshops") {
   });
 
   desenhar();
+}
+
+// ---------- Home: saudação e números da conta ----------
+if (pagina === "home") {
+  const primeiroNome = String(contaAtual().nome || usuario.nome || "").trim().split(" ")[0];
+  const saudacao = document.getElementById("saudacao");
+  if (saudacao) saudacao.textContent = primeiroNome ? "Olá, " + primeiroNome : "Olá";
+  const meusPedidos = ler("petnet_pedidos").filter((p) => p.dono === DONO && !pedidoCancelado(p));
+  const paraConfirmar = meusPedidos.filter((p) => (p.solicitacoes || []).some((s) => s.status === "aguardando_cliente" && !propostaDoProprioDono(p, s))).length;
+  const mostrar = (id, n, texto) => {
+    const el = document.getElementById(id);
+    if (el && n > 0) { el.textContent = texto; el.hidden = false; }
+  };
+  mostrar("home-pets", doDono("petnet_pets").length, String(doDono("petnet_pets").length));
+  mostrar("home-pedidos", paraConfirmar, paraConfirmar === 1 ? "1 proposta para confirmar" : paraConfirmar + " propostas para confirmar");
+  const novos = calcularNovos();
+  mostrar("home-recebidos", novos, novos === 1 ? "1 novo" : novos + " novos");
 }

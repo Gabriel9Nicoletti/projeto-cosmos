@@ -12,27 +12,43 @@
  <main>
   <section class="hero">
    <div>
+    <p class="eyebrow" id="saudacao">Olá</p>
     <h1>Todos os cuidados, <em>em uma só órbita.</em></h1>
-    <p class="sub">Monte um pedido para os seus pets e receba o contato dos pet shops pelo WhatsApp.</p>
+    <p class="sub">Monte um pedido com tudo o que seus pets precisam. Os pet shops que atendem o pedido inteiro enviam propostas e você escolhe quem atende.</p>
     <a class="btn btn-ouro" href="pedido.html">Fazer um pedido</a>
     <a class="btn btn-borda" href="cadastrar-pet.html">Cadastrar meu pet</a>
    </div>
-   <div class="mascote"><img src="imagens/mascote.jpeg" alt="Mascote da PetNet"></div>
+   <div class="mascote"><img src="img/mascote.png" alt="Mascote da PetNet"></div>
   </section>
-  <h2>O que você pode pedir</h2>
-  <section class="servicos">
-   <a class="card" href="pedido.html"><span>🛁</span>Banho e Tosa</a>
-   <a class="card" href="pedido.html"><span>🩺</span>Veterinário</a>
-   <a class="card" href="pedido.html"><span>🏠</span>Hospedagem</a>
-   <a class="card" href="pedido.html"><span>🧑‍🤝‍🧑</span>Pet Sitter</a>
-   <a class="card" href="pedido.html"><span>🐾</span>Creche</a>
-   <a class="card" href="pedido.html"><span>🦮</span>Passeio</a>
+
+  <h2 class="secao-titulo">Como funciona</h2>
+  <section class="passos4">
+   <div class="card passo"><span class="num">1</span><h3>Cadastre seus pets</h3><p>Nome, peso, raça e informações médicas ficam salvos.</p></div>
+   <div class="card passo"><span class="num">2</span><h3>Monte o pedido</h3><p>Escolha os pets e os serviços de cada um.</p></div>
+   <div class="card passo"><span class="num">3</span><h3>Receba propostas</h3><p>Os pet shops compatíveis chamam você pelo WhatsApp.</p></div>
+   <div class="card passo"><span class="num">4</span><h3>Confirme e avalie</h3><p>Escolha quem vai atender e avalie no final.</p></div>
   </section>
-  <h2>Como funciona?</h2>
-  <section class="passos">
-   <div class="card"><strong>1. Monte o pedido</strong><p>Escolha os pets e os serviços de cada um.</p></div>
-   <div class="card"><strong>2. Pet shops veem</strong><p>Seu pedido aparece para todos os pet shops cadastrados.</p></div>
-   <div class="card"><strong>3. Eles chamam você</strong><p>O pet shop envia uma proposta pelo WhatsApp e você confirma em Meus pedidos.</p></div>
+
+  <h2 class="secao-titulo">Seu espaço</h2>
+  <section class="areas">
+   <div class="card area">
+    <h3>Para tutores</h3>
+    <p>Peça serviços para os seus pets.</p>
+    <div class="area-links">
+     <a href="pedido.html">Fazer um pedido</a>
+     <a href="cadastrar-pet.html">Meus pets <span class="num-badge" id="home-pets" hidden></span></a>
+     <a href="meus-pedidos.html">Meus pedidos <span class="num-badge" id="home-pedidos" hidden></span></a>
+    </div>
+   </div>
+   <div class="card area">
+    <h3>Para pet shops</h3>
+    <p>Receba pedidos e envie propostas aos clientes.</p>
+    <div class="area-links">
+     <a href="cadastrar-petshop.html">Cadastrar pet shop</a>
+     <a href="pedidos-recebidos.html">Pedidos recebidos <span class="num-badge" id="home-recebidos" hidden></span></a>
+     <a href="meus-servicos.html">Meus serviços</a>
+    </div>
+   </div>
   </section>
  </main>
  <script src="script.js"></script>

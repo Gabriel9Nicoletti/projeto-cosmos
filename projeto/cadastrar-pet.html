@@ -18,8 +18,13 @@
     <input type="text" id="pet-nome" required>
     <label for="pet-peso">Peso (kg)</label>
     <input type="number" id="pet-peso" min="0.1" step="0.1" required>
-    <label for="pet-especie">Espécie</label>
-    <select id="pet-especie" required><option>Cachorro</option><option>Gato</option><option>Ave</option><option>Outro</option></select>
+    <label id="rotulo-especie">Espécie</label>
+    <div class="pills" id="pet-especie" role="radiogroup" aria-labelledby="rotulo-especie">
+     <label class="pill"><input type="radio" name="especie" value="Cachorro" checked><span>Cachorro</span></label>
+     <label class="pill"><input type="radio" name="especie" value="Gato"><span>Gato</span></label>
+     <label class="pill"><input type="radio" name="especie" value="Ave"><span>Ave</span></label>
+     <label class="pill"><input type="radio" name="especie" value="Outro"><span>Outro</span></label>
+    </div>
     <label for="pet-raca">Raça</label>
     <input type="text" id="pet-raca" required>
     <label for="pet-medico">Informações médicas</label>

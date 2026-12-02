@@ -31,15 +31,15 @@
      <input type="email" id="perfil-email" autocomplete="email" required>
     </div>
    </div>
-   <div class="confirmacao-perfil">
+   <div class="confirmacao-perfil" id="confirmacao-perfil" hidden>
     <h2>Confirme sua senha</h2>
-    <p class="dica">Por segurança, informe sua senha atual para salvar qualquer alteração no perfil.</p>
+    <p class="dica">Detectamos uma alteração nos seus dados. Informe sua senha atual para confirmar e salvar.</p>
     <label for="perfil-senha">Senha atual</label>
-    <input type="password" id="perfil-senha" autocomplete="current-password" required>
+    <input type="password" id="perfil-senha" autocomplete="current-password">
    </div>
-   <button class="btn btn-ouro" type="submit">Salvar alterações</button>
-   <p class="msg" id="mensagem" role="status"></p>
-   <p class="dica" id="resumo-perfil" aria-live="polite"></p>
+   <button class="btn btn-ouro" id="btn-salvar-perfil" type="submit" hidden>Salvar alterações</button>
+   <p class="msg" id="mensagem" role="status" aria-live="polite"></p>
+   <p class="dica" id="resumo-perfil" aria-live="polite">Seus dados estão atualizados. Altere alguma informação para habilitar o salvamento.</p>
   </form>
  </main>
  <script src="script.js"></script>
